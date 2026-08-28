@@ -669,6 +669,92 @@ export function reorderTracks({
 }
 
 /**
+ * Copy live prop overrides onto the matching scenes in a working manifest.
+ */
+export function applyScenePropOverrides({
+  manifest,
+  overrides,
+}: {
+  manifest: VideoManifest;
+  overrides: Record<string, Record<string, unknown>>;
+}): VideoManifest {
+  const ids = Object.keys(overrides);
+  if (ids.length === 0) return manifest;
+  return {
+    ...manifest,
+    tracks: manifest.tracks.map((track) => ({
+      ...track,
+      scenes: track.scenes.map((scene) => {
+        const props = overrides[scene.id];
+        return props ? { ...scene, props } : scene;
+      }),
+    })),
+  };
+}
+
+/**
+ * Scene props that differ between two manifests, keyed by scene id.
+ */
+export function diffScenePropOverrides({
+  from,
+  to,
+}: {
+  from: VideoManifest;
+  to: VideoManifest;
+}): Record<string, Record<string, unknown>> {
+  const overrides: Record<string, Record<string, unknown>> = {};
+  const fromById = new Map<string, Scene>();
+  for (const track of from.tracks) {
+    for (const scene of track.scenes) {
+      fromById.set(scene.id, scene);
+    }
+  }
+  for (const track of to.tracks) {
+    for (const scene of track.scenes) {
+      const previous = fromById.get(scene.id);
+      if (
+        JSON.stringify(previous?.props ?? {}) !==
+        JSON.stringify(scene.props ?? {})
+      ) {
+        overrides[scene.id] = {
+          ...((scene.props ?? {}) as Record<string, unknown>),
+        };
+      }
+    }
+  }
+  return overrides;
+}
+
+/**
+ * Compare two manifests for studio dirty-state (structure, titles, and scene props).
+ */
+export function studioManifestEqual({
+  left,
+  right,
+}: {
+  left: VideoManifest;
+  right: VideoManifest;
+}): boolean {
+  if (left.slug !== right.slug) return false;
+  if (left.fps !== right.fps) return false;
+  if (left.title !== right.title) return false;
+  if (!timelineStructureEqual({ left, right })) return false;
+  for (let i = 0; i < left.tracks.length; i++) {
+    const leftScenes = left.tracks[i].scenes;
+    const rightScenes = right.tracks[i].scenes;
+    for (let j = 0; j < leftScenes.length; j++) {
+      if (
+        JSON.stringify(leftScenes[j].props ?? {}) !==
+        JSON.stringify(rightScenes[j].props ?? {})
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
  * Compare two manifests for structural timeline equality (ignoring props).
  */
 export function timelineStructureEqual({

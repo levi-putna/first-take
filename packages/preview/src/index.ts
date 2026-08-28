@@ -141,6 +141,9 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
         );
         return;
       }
+      if (JSON.stringify(currentManifest) === JSON.stringify(result.manifest)) {
+        return;
+      }
       assetsRoot = writeGeneratedModules({
         next: result.manifest,
         manifestFile: resolvedManifestPath,
@@ -155,6 +158,21 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
         "[storyboard preview] failed to reload manifest:",
         err instanceof Error ? err.message : err,
       );
+    }
+  };
+
+  /**
+   * Record a studio write so the file watcher does not HMR the same manifest.
+   */
+  const adoptManifestFromDisk = () => {
+    try {
+      const result = validateVideoFile({
+        manifestPath: resolvedManifestPath,
+        checkAssets: false,
+      });
+      if (result.ok) currentManifest = result.manifest;
+    } catch {
+      // The watcher will retry.
     }
   };
 
@@ -209,6 +227,7 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
               manifestPath: resolvedManifestPath,
               cwd: resolvedCwd,
             }),
+          adoptManifestFromDisk,
           openProject: ({ manifestPath: nextPath }) => {
             const resolved = path.resolve(nextPath);
             if (

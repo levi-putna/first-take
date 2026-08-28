@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Preview studio auto-saves timeline and prop edits to `video.json` after each
+  committed change (on by default; toggle Auto in the details header). ⌘S /
+  Ctrl+S still flushes immediately.
+
 ## [first-take 0.2.0] - 2026-08-28
 
 ### Changed

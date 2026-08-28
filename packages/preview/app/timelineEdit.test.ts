@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import { parseVideoManifest, scenePlacements } from "@levi-putna/storyboard-schema";
 import {
   addTrack,
+  applyScenePropOverrides,
   canPlaceClip,
+  diffScenePropOverrides,
   moveIndex,
   moveScene,
   reorderTracks,
   scenesFromStartFrames,
   snapFrame,
   snapStartFrame,
+  studioManifestEqual,
   targetIndexFromDelta,
   timelineStructureEqual,
   trackPlacements,
@@ -370,5 +373,44 @@ describe("timelineEdit", () => {
     expect(
       timelineStructureEqual({ left: overlayManifest, right: overlayManifest }),
     ).toBe(true);
+  });
+
+  it("copies prop overrides onto the matching scenes", () => {
+    const next = applyScenePropOverrides({
+      manifest: overlayManifest,
+      overrides: { "title-a": { headline: "Updated" } },
+    });
+    const scene = next.tracks[1].scenes.find((entry) => entry.id === "title-a");
+    expect(scene?.props).toEqual({ headline: "Updated" });
+    expect(overlayManifest.tracks[1].scenes[0]?.props).toBeUndefined();
+  });
+
+  it("treats prop-only edits as a studio dirty change", () => {
+    const next = applyScenePropOverrides({
+      manifest: overlayManifest,
+      overrides: { bg: { colour: "#111" } },
+    });
+    expect(
+      timelineStructureEqual({ left: overlayManifest, right: next }),
+    ).toBe(true);
+    expect(
+      studioManifestEqual({ left: overlayManifest, right: next }),
+    ).toBe(false);
+    expect(
+      studioManifestEqual({ left: overlayManifest, right: overlayManifest }),
+    ).toBe(true);
+  });
+
+  it("diffs scene props so an undo can be written back", () => {
+    const next = applyScenePropOverrides({
+      manifest: overlayManifest,
+      overrides: { "title-a": { headline: "Updated" } },
+    });
+    expect(
+      diffScenePropOverrides({ from: overlayManifest, to: next }),
+    ).toEqual({ "title-a": { headline: "Updated" } });
+    expect(
+      diffScenePropOverrides({ from: next, to: overlayManifest }),
+    ).toEqual({ "title-a": {} });
   });
 });

@@ -236,6 +236,35 @@ describe("saveStudioChangesToManifestFile", () => {
     expect(saved.tracks[0]?.scenes[1]?.title).toBe("Next");
   });
 
+  it("writes a renamed video title", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-save-video-title-"));
+    const manifestPath = writeManifest({ dir });
+
+    const result = saveStudioChangesToManifestFile({
+      manifestPath,
+      timeline: {
+        ...minimalManifest,
+        title: "Renamed video",
+        fps: 30,
+        assetsRoot: ".",
+        tracks: minimalManifest.tracks.map((track) => ({
+          ...track,
+          scenes: track.scenes.map((scene) => ({
+            ...scene,
+            visualType: "component" as const,
+            gapBeforeFrames: 0,
+          })),
+        })),
+      } as VideoManifest,
+    });
+
+    expect(result).toEqual({ ok: true });
+    const saved = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      title?: string;
+    };
+    expect(saved.title).toBe("Renamed video");
+  });
+
   it("moves a scene between tracks and saves props together", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-save-move-"));
     const manifestPath = writeManifest({

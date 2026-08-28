@@ -47,6 +47,9 @@ export const LABEL_COLUMN_WIDTH_STORAGE_KEY =
 
 export const SNAP_ENABLED_STORAGE_KEY = "storyboard-preview-timeline-snap";
 
+export const AUTO_SAVE_ENABLED_STORAGE_KEY =
+  "storyboard-preview-auto-save";
+
 /** Top chrome height (header). */
 export const SHELL_HEADER_HEIGHT = 48;
 
@@ -220,4 +223,30 @@ export function readStoredSnapEnabled(): boolean {
 export function persistSnapEnabled({ enabled }: { enabled: boolean }): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(SNAP_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
+}
+
+/**
+ * Read whether studio auto-save is on. Defaults to on.
+ */
+export function readStoredAutoSaveEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  const raw = window.localStorage.getItem(AUTO_SAVE_ENABLED_STORAGE_KEY);
+  if (raw === "0") return false;
+  if (raw === "1") return true;
+  return true;
+}
+
+/**
+ * Persist studio auto-save so it survives reloads.
+ */
+export function persistAutoSaveEnabled({
+  enabled,
+}: {
+  enabled: boolean;
+}): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    AUTO_SAVE_ENABLED_STORAGE_KEY,
+    enabled ? "1" : "0",
+  );
 }

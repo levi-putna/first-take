@@ -131,8 +131,8 @@ While authoring:
 - Play and scrub the playhead. Mute lives in the dock. Preview audio is audible but not sample-accurate.
 - Double-click a clip to isolate that scene on a local clock. Other tracks unmount, including their audio. Back restores the full video.
 - Drag clips to reposition or trim their end; drop onto another track. Add tracks from the timeline. Edit track title, description, and order from details when that track is in focus.
-- **Undo** and **Redo** (buttons on the timeline header, or ⌘Z / ⌘⇧Z / Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) step through unsaved timeline and prop edits.
-- Details prop edits are live overrides. **Save to video.json** (or ⌘S / Ctrl+S) writes props and timeline edits to the open file so `render` / `still` pick them up.
+- **Undo** and **Redo** (buttons on the timeline header, or ⌘Z / ⌘⇧Z / Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) step through timeline and prop edits.
+- Details prop edits are live overrides. Committed changes **auto-save to `video.json`** by default (toggle **Auto** in the details header). ⌘S / Ctrl+S always saves immediately.
 
 ```bash
 npx first-take preview video.json

@@ -23,12 +23,14 @@ export function DetailsSidebar({
   selectedProps,
   isolated = false,
   trackDirty,
-  unsavedCount,
+  saveDirty,
   saving,
   saveError,
   saveHint,
+  autoSaveEnabled,
   onBack,
   onRequestSave,
+  onAutoSaveChange,
   onPropChange,
   onVideoTitleChange,
   onSceneTitleChange,
@@ -47,12 +49,14 @@ export function DetailsSidebar({
   selectedProps: Record<string, unknown>;
   isolated?: boolean;
   trackDirty?: boolean;
-  unsavedCount: number;
+  saveDirty: boolean;
   saving: boolean;
   saveError: string | null;
   saveHint: string;
+  autoSaveEnabled: boolean;
   onBack: () => void;
   onRequestSave: () => void;
+  onAutoSaveChange: (args: { enabled: boolean }) => void;
   onPropChange: (next: Record<string, unknown>) => void;
   onVideoTitleChange: (args: { title: string }) => void;
   onSceneTitleChange: (args: { sceneId: string; title: string }) => void;
@@ -104,23 +108,62 @@ export function DetailsSidebar({
           <strong className="sb-details-heading">{headerTitle}</strong>
         </div>
         <div className="sb-details-actions">
-          {unsavedCount > 0 ? (
-            <span className="sb-unsaved">Unsaved</span>
-          ) : null}
-          <button
-            type="button"
-            className="sb-save-btn"
-            disabled={unsavedCount === 0 || saving}
-            title={`Save to video.json (${saveHint})`}
-            onClick={onRequestSave}
-          >
-            <Save size={14} aria-hidden />
-            {saving
-              ? "Saving…"
-              : unsavedCount > 1
-                ? `Save ${unsavedCount}`
-                : "Save"}
-          </button>
+          <div className="sb-auto-save">
+            <span className="sb-auto-save-label" id="sb-auto-save-label">
+              Auto
+            </span>
+            <button
+              type="button"
+              className="sb-toggle"
+              aria-labelledby="sb-auto-save-label"
+              aria-pressed={autoSaveEnabled}
+              title={
+                autoSaveEnabled
+                  ? "Auto-save on — click to turn off"
+                  : "Auto-save off — click to turn on"
+              }
+              onClick={() => onAutoSaveChange({ enabled: !autoSaveEnabled })}
+            >
+              <span />
+            </button>
+          </div>
+          {saveError ? (
+            <button
+              type="button"
+              className="sb-save-btn"
+              title={`Retry save to video.json (${saveHint})`}
+              onClick={onRequestSave}
+            >
+              Retry
+            </button>
+          ) : autoSaveEnabled ? (
+            <span
+              className={`sb-save-status${saving || saveDirty ? " is-pending" : ""}`}
+              title={
+                saving || saveDirty
+                  ? `Writing video.json (${saveHint} to save now)`
+                  : "Auto-saves to video.json"
+              }
+            >
+              {saving || saveDirty ? "Saving…" : "Saved"}
+            </span>
+          ) : (
+            <>
+              {saveDirty ? (
+                <span className="sb-save-status is-pending">Unsaved</span>
+              ) : null}
+              <button
+                type="button"
+                className="sb-save-btn"
+                disabled={saveDirty === false || saving}
+                title={`Save to video.json (${saveHint})`}
+                onClick={onRequestSave}
+              >
+                <Save size={14} aria-hidden />
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -286,8 +329,8 @@ function TrackDetails({
         {dirty ? (
           <span
             className="sb-dirty-dot"
-            title="Unsaved track changes"
-            aria-label="Unsaved track changes"
+            title="Pending track changes"
+            aria-label="Pending track changes"
           />
         ) : null}
       </div>

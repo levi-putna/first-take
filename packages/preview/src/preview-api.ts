@@ -23,6 +23,8 @@ export type PreviewSession = {
   openProject: (params: { manifestPath: string }) =>
     | { ok: true }
     | { ok: false; errors: string[] };
+  /** Keep the in-memory manifest in sync after a studio write without forcing HMR. */
+  adoptManifestFromDisk?: () => void;
 };
 
 /**
@@ -431,6 +433,7 @@ export function saveStudioChangesToManifestFile({
 
     const next = {
       ...file,
+      title: timeline.title,
       tracks: nextTracks,
     };
     const validated = videoManifestSchema.safeParse(next);
@@ -731,6 +734,7 @@ export function previewApiPlugin({
                   : undefined,
                 overrides,
               });
+              if (result.ok) session.adoptManifestFromDisk?.();
               sendJson({
                 res,
                 status: result.ok ? 200 : 400,
@@ -778,6 +782,7 @@ export function previewApiPlugin({
                 timeline: timelineParsed.data,
                 overrides,
               });
+              if (result.ok) session.adoptManifestFromDisk?.();
               sendJson({
                 res,
                 status: result.ok ? 200 : 400,

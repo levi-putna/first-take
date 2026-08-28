@@ -5,7 +5,10 @@ import {
   LABEL_COLUMN_MAX_WIDTH,
   LABEL_COLUMN_MIN_WIDTH,
   LABEL_COLUMN_REORDER_EXTRA,
+  AUTO_SAVE_ENABLED_STORAGE_KEY,
+  persistAutoSaveEnabled,
   persistSnapEnabled,
+  readStoredAutoSaveEnabled,
   readStoredSnapEnabled,
   SNAP_ENABLED_STORAGE_KEY,
   labelColumnDefaultWidth,
@@ -105,5 +108,19 @@ describe("timeline snap preference", () => {
     expect(readStoredSnapEnabled()).toBe(false);
     persistSnapEnabled({ enabled: true });
     expect(readStoredSnapEnabled()).toBe(true);
+  });
+});
+
+describe("studio auto-save preference", () => {
+  it("defaults to on when nothing is stored", () => {
+    window.localStorage.removeItem(AUTO_SAVE_ENABLED_STORAGE_KEY);
+    expect(readStoredAutoSaveEnabled()).toBe(true);
+  });
+
+  it("round-trips off and on", () => {
+    persistAutoSaveEnabled({ enabled: false });
+    expect(readStoredAutoSaveEnabled()).toBe(false);
+    persistAutoSaveEnabled({ enabled: true });
+    expect(readStoredAutoSaveEnabled()).toBe(true);
   });
 });

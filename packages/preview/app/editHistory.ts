@@ -178,7 +178,7 @@ export function resetHistory({
 }
 
 /**
- * Undo/redo stack for unsaved studio edits.
+ * Undo/redo stack for studio edits.
  */
 export function useEditHistory({
   initialSnapshot,

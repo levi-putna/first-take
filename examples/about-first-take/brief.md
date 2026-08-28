@@ -74,7 +74,7 @@ Drop replacements over the labelled holds. Keep the same filenames, or update `s
 | Track | File | What to record | Notes |
 |-------|------|----------------|-------|
 | Presenter | `assets/clips/presenter.mp4` | You, talking through the studio beat (or sitting with the product). ~32s minimum, 45s+ is safer. | Visual only. Clip audio is muted under ElevenLabs. Webcam 16:9 or 4:3 is fine; it is cropped to PIP. |
-| Screen | `assets/clips/screen.mp4` | Preview studio: `hello-explainer` or this project. Scrub, isolate a clip, edit a prop, save, add/drag a track, undo. | 1920×1080, 16:9. Mute the studio. Aim for ~32s of clean action that matches beat 7 of the script. |
+| Screen | `assets/clips/screen.mp4` | Preview studio: `hello-explainer` or this project. Scrub, isolate a clip, edit a prop, add/drag a track, undo. | 1920×1080, 16:9. Mute the studio. Aim for ~32s of clean action that matches beat 7 of the script. |
 | Mouse and keyboard | `assets/clips/cursor-keys.mp4` | Cursor + keycaps for the same actions, aligned to the screen take. | Record on **black** (or transparent). The overlay uses mix-blend `screen` so black drops out. Same duration as the screen take. |
 
 Do not capture your own VO on these clips unless you later want a VO-silent variant. Narration is synthesised in Gate 5.

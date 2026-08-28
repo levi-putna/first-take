@@ -204,6 +204,20 @@ button {
   flex-shrink: 0;
 }
 
+.sb-auto-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sb-auto-save-label {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
 .sb-save-btn {
   display: inline-flex;
   align-items: center;
@@ -537,11 +551,15 @@ button {
   color: var(--faint);
 }
 
-.sb-unsaved {
+.sb-save-status {
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  color: var(--faint);
+}
+
+.sb-save-status.is-pending {
   color: var(--accent);
 }
 

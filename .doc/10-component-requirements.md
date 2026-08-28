@@ -224,8 +224,8 @@ Each child still obeys §3.
 ### 5.3 Isolate in preview
 
 Double-click a timeline clip to render only that scene on a local clock.
-Details prop edits are live overrides when that scene is in focus; Save writes
-them to `video.json`. With nothing in focus, details shows the video.
+Details prop edits are live overrides when that scene is in focus; committed
+changes auto-save to `video.json`. With nothing in focus, details shows the video.
 Studio layout: [README.md § Preview](../README.md#preview).
 
 ---
