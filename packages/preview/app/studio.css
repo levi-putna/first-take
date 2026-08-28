@@ -864,6 +864,7 @@ button {
 }
 
 .sb-timeline-body {
+  --sb-ruler-height: 28px;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -878,7 +879,8 @@ button {
 }
 
 .sb-transport {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
   height: 44px;
@@ -886,11 +888,30 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
+.sb-transport-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sb-transport-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sb-transport-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .sb-transport-actions {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
 }
 
 .sb-icon-btn {
@@ -975,6 +996,26 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.sb-timeline-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-shrink: 0;
+  min-width: 0;
+  background: var(--bg);
+}
+
+.sb-ruler-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  /* Clip ticks horizontally; keep the playhead diamond free to hang below. */
+  clip-path: inset(-8px 0 -8px 0);
+  background: var(--bg);
+}
+
 .sb-timeline {
   display: flex;
   min-height: 0;
@@ -985,7 +1026,8 @@ button {
   cursor: grabbing;
 }
 
-.sb-timeline.is-resizing-labels {
+.sb-timeline.is-resizing-labels,
+.sb-timeline-panel:has(.is-resizing-labels) {
   cursor: ew-resize;
   user-select: none;
 }
@@ -1000,7 +1042,7 @@ button {
 
 .sb-timeline-label-resize-handle {
   position: absolute;
-  top: 0;
+  top: calc(-1 * var(--sb-ruler-height));
   right: -5px;
   bottom: 0;
   width: 11px;
@@ -1015,7 +1057,10 @@ button {
 
 .sb-timeline-labels:has(.sb-timeline-label-resize-handle:hover),
 .sb-timeline-labels:has(.sb-timeline-label-resize-handle:focus-visible),
-.sb-timeline.is-resizing-labels .sb-timeline-labels {
+.sb-timeline.is-resizing-labels .sb-timeline-labels,
+.sb-timeline-panel:has(.sb-timeline-label-resize-handle:hover) .sb-timeline-label-gutter,
+.sb-timeline-panel:has(.sb-timeline-label-resize-handle:focus-visible) .sb-timeline-label-gutter,
+.sb-timeline-panel:has(.is-resizing-labels) .sb-timeline-label-gutter {
   border-right-color: var(--accent);
 }
 
@@ -1031,6 +1076,8 @@ button {
 }
 
 .sb-timeline-label-gutter {
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: var(--panel-2);
 }
@@ -1158,6 +1205,7 @@ button.sb-timeline-label:focus-visible {
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   cursor: pointer;
+  will-change: transform;
 }
 
 .sb-ruler-tick {
@@ -1492,6 +1540,7 @@ button.sb-timeline-label:focus-visible {
 
 .sb-playhead-stem {
   position: absolute;
+  top: 0;
   left: -0.5px;
   bottom: 0;
   width: 1px;

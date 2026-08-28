@@ -58,6 +58,12 @@ export function findSceneLocation({
   return null;
 }
 
+export type SnapClip = {
+  sceneId: string;
+  from: number;
+  durationInFrames: number;
+};
+
 /**
  * Snap a frame to the nearest target within a threshold.
  */
@@ -83,6 +89,28 @@ export function snapFrame({
 }
 
 /**
+ * Collect snap targets from placed clips (edges, playhead, frame zero).
+ */
+export function snapTargetsFromClips({
+  clips,
+  excludeSceneId,
+  playheadFrame,
+}: {
+  clips: SnapClip[];
+  excludeSceneId?: string;
+  playheadFrame?: number;
+}): number[] {
+  const targets = new Set<number>([0]);
+  if (playheadFrame != null) targets.add(Math.max(0, playheadFrame));
+  for (const clip of clips) {
+    if (clip.sceneId === excludeSceneId) continue;
+    targets.add(clip.from);
+    targets.add(clip.from + clip.durationInFrames);
+  }
+  return [...targets];
+}
+
+/**
  * Collect snap targets for a track (edges, playhead, frame zero).
  */
 export function snapTargetsForTrack({
@@ -94,14 +122,39 @@ export function snapTargetsForTrack({
   excludeSceneId?: string;
   playheadFrame?: number;
 }): number[] {
-  const targets = new Set<number>([0]);
-  if (playheadFrame != null) targets.add(Math.max(0, playheadFrame));
-  for (const clip of trackPlacements({ track })) {
-    if (clip.sceneId === excludeSceneId) continue;
-    targets.add(clip.from);
-    targets.add(clip.from + clip.durationInFrames);
-  }
-  return [...targets];
+  return snapTargetsFromClips({
+    clips: trackPlacements({ track }),
+    excludeSceneId,
+    playheadFrame,
+  });
+}
+
+/**
+ * Snap a proposed start frame to nearby clip edges, the playhead, and frame zero.
+ */
+export function snapStartFrame({
+  frame,
+  clips,
+  excludeSceneId,
+  playheadFrame,
+  snap = true,
+}: {
+  frame: number;
+  clips: SnapClip[];
+  excludeSceneId?: string;
+  playheadFrame?: number;
+  snap?: boolean;
+}): number {
+  const rounded = Math.max(0, Math.round(frame));
+  if (!snap) return rounded;
+  return snapFrame({
+    frame: rounded,
+    targets: snapTargetsFromClips({
+      clips,
+      excludeSceneId,
+      playheadFrame,
+    }),
+  });
 }
 
 /**
@@ -278,6 +331,7 @@ export function rebuildTrack({
 
 /**
  * Move a scene to a new start frame, optionally on another track.
+ * When snap is on, the start is magnetised to clip edges, the playhead, and frame zero.
  */
 export function moveScene({
   manifest,
@@ -285,12 +339,14 @@ export function moveScene({
   targetTrackId,
   startFrame,
   playheadFrame,
+  snap = true,
 }: {
   manifest: VideoManifest;
   sceneId: string;
   targetTrackId: string;
   startFrame: number;
   playheadFrame?: number;
+  snap?: boolean;
 }): VideoManifest {
   const location = findSceneLocation({ manifest, sceneId });
   if (!location) {
@@ -325,13 +381,12 @@ export function moveScene({
       ? sourceRebuilt
       : manifest.tracks[targetTrackIndex];
 
-  const snapped = snapFrame({
+  const snapped = snapStartFrame({
     frame: startFrame,
-    targets: snapTargetsForTrack({
-      track: targetTrack,
-      excludeSceneId: sceneId,
-      playheadFrame,
-    }),
+    clips: trackPlacements({ track: targetTrack }),
+    excludeSceneId: sceneId,
+    playheadFrame,
+    snap,
   });
 
   const existing = trackPlacements({ track: targetTrack });

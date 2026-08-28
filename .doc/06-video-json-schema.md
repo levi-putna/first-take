@@ -88,7 +88,7 @@ reads `useVideoConfig().width` / `.height` should differ per format.
 |-------|------|----------|-------|
 | `id` | non-empty string | yes | Stable lane id |
 | `title` | non-empty string | no | Preview label (falls back to `id`) |
-| `description` | non-empty string | no | Optional preview note (studio sidebar) |
+| `description` | non-empty string | no | Optional preview note (details view, when the track is in focus) |
 | `scenes` | `Scene[]` | yes | Clips on this lane, in order (may be empty) |
 
 Track 0 is the bottom paint layer. Later tracks paint on top. Empty time on a

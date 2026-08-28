@@ -16,6 +16,10 @@ export type TimelineOverviewClip = {
 
 /**
  * Clamps and normalises a viewport within the composition.
+ *
+ * Overflow on either edge keeps the requested visible span (floored at
+ * `minVisibleFrames` and capped at the piece length). A window that hits the
+ * right edge must slide, not collapse down to the minimum zoom.
  */
 export function clampTimelineViewport({
   startFrame,
@@ -28,26 +32,20 @@ export function clampTimelineViewport({
   durationInFrames: number;
   minVisibleFrames?: number;
 }): TimelineViewport {
-  const maxFrame = Math.max(1, durationInFrames);
+  const maxFrame = Math.max(1, Math.round(durationInFrames));
   const minSpan = Math.min(minVisibleFrames, maxFrame);
   let start = Math.round(startFrame);
-  let end = Math.round(endFrame);
+  const end = Math.round(endFrame);
 
-  if (end - start < minSpan) {
-    end = start + minSpan;
-  }
-  if (end > maxFrame) {
-    end = maxFrame;
-    start = Math.max(0, end - minSpan);
-  }
-  if (start < 0) {
-    start = 0;
-    end = Math.min(maxFrame, start + Math.max(minSpan, end - start));
-  }
-  if (end <= start) {
-    end = Math.min(maxFrame, start + minSpan);
-  }
-  return { startFrame: start, endFrame: end };
+  let span = end - start;
+  if (span < minSpan) span = minSpan;
+  if (span > maxFrame) span = maxFrame;
+
+  if (start < 0) start = 0;
+  if (start + span > maxFrame) start = maxFrame - span;
+  if (start < 0) start = 0;
+
+  return { startFrame: start, endFrame: start + span };
 }
 
 type DragMode = "move" | "start" | "end";

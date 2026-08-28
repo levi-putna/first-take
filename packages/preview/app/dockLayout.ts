@@ -45,6 +45,8 @@ export const MIN_TIMELINE_TRACK_WIDTH = 200;
 export const LABEL_COLUMN_WIDTH_STORAGE_KEY =
   "storyboard-preview-label-column-width";
 
+export const SNAP_ENABLED_STORAGE_KEY = "storyboard-preview-timeline-snap";
+
 /** Top chrome height (header). */
 export const SHELL_HEADER_HEIGHT = 48;
 
@@ -199,4 +201,23 @@ export function readStoredLabelColumnWidth(): number | null {
 export function persistLabelColumnWidth({ width }: { width: number }): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(LABEL_COLUMN_WIDTH_STORAGE_KEY, String(width));
+}
+
+/**
+ * Read whether timeline snapping is on. Defaults to on.
+ */
+export function readStoredSnapEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  const raw = window.localStorage.getItem(SNAP_ENABLED_STORAGE_KEY);
+  if (raw === "0") return false;
+  if (raw === "1") return true;
+  return true;
+}
+
+/**
+ * Persist timeline snapping so it survives reloads.
+ */
+export function persistSnapEnabled({ enabled }: { enabled: boolean }): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SNAP_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
 }

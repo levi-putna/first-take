@@ -114,23 +114,25 @@ Three.js / WebGL (frame-seeked mixer, not a wall-clock loop): [`examples/three-r
 
 `preview` opens a local studio in the browser. It plays the same React scenes and `video.json` timeline as render, so the stage matches the MP4. Scrub, trim, and tweak props here; the files stay the source of truth for the next agent pass.
 
-![First Take preview studio showing the track-overlay example: composition stage, scene sidebar, and multi-lane timeline](./img/preview-studio.png)
+![First Take preview studio showing the track-overlay example: composition stage, details view, and multi-lane timeline](./img/preview-studio.png)
 
 The screenshot is [`track-overlay`](https://github.com/levi-putna/first-take/tree/main/examples/track-overlay): a full-length background, two lower thirds with a gap between them, and a corner badge on its own track.
 
 The studio is split into three panes:
 
-- **Sidebar** — scenes grouped by track, plus a props inspector for the selection
 - **Stage** — the composition at the current format (switch, add, or remove a format from the toolbar; at least one format must remain)
+- **Details** — the in-focus scene (title, duration, and props), or the video when nothing is in focus. A focused track shows that lane's title, description, and order.
 - **Timeline** — play / pause, mute, timecode, and one lane per track
+
+Focus a clip or track on the timeline; details follows that focus.
 
 While authoring:
 
 - Play and scrub the playhead. Mute lives in the dock. Preview audio is audible but not sample-accurate.
 - Double-click a clip to isolate that scene on a local clock. Other tracks unmount, including their audio. Back restores the full video.
-- Drag clips to reposition or trim their end; drop onto another track. Add tracks, edit track title and description, and reorder render order from the sidebar.
+- Drag clips to reposition or trim their end; drop onto another track. Add tracks from the timeline. Edit track title, description, and order from details when that track is in focus.
 - **Undo** and **Redo** (buttons on the timeline header, or ⌘Z / ⌘⇧Z / Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) step through unsaved timeline and prop edits.
-- Sidebar prop edits are live overrides. **Save to video.json** (or ⌘S / Ctrl+S) writes props and timeline edits to the open file so `render` / `still` pick them up.
+- Details prop edits are live overrides. **Save to video.json** (or ⌘S / Ctrl+S) writes props and timeline edits to the open file so `render` / `still` pick them up.
 
 ```bash
 npx first-take preview video.json

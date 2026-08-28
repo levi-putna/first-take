@@ -26,8 +26,10 @@ import {
   DOCK_HEIGHT_STORAGE_KEY,
   DOCK_MAX_HEIGHT,
   DOCK_MIN_HEIGHT,
+  persistSnapEnabled,
   readStoredDockHeight,
   readStoredSidebarWidth,
+  readStoredSnapEnabled,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
@@ -87,6 +89,7 @@ export function App() {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(readStoredSnapEnabled);
   const lastTs = useRef<number | null>(null);
   const accum = useRef(0);
   const hostDriven = useRef(isEmbed);
@@ -346,12 +349,21 @@ export function App() {
             targetTrackId,
             startFrame,
             playheadFrame: frame,
+            snap: snapEnabled,
           }),
       });
       setSaveError(null);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /**
+   * Toggle timeline snapping and remember the preference.
+   */
+  function handleSnapEnabledChange({ enabled }: { enabled: boolean }) {
+    setSnapEnabled(enabled);
+    persistSnapEnabled({ enabled });
   }
 
   /**
@@ -1066,6 +1078,8 @@ export function App() {
           muted={muted}
           onPlayingChange={setPlaying}
           onMutedChange={setMuted}
+          snapEnabled={snapEnabled}
+          onSnapEnabledChange={handleSnapEnabledChange}
           onFrameChange={setFrame}
           lanes={lanes}
           selectedSceneId={selectedSceneId}

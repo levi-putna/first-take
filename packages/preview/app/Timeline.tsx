@@ -12,6 +12,7 @@ import {
 import {
   ArrowLeft,
   GripVertical,
+  Magnet,
   Pause,
   Play,
   Plus,
@@ -47,7 +48,7 @@ import {
   viewportFromScroll,
   type TimelineViewport,
 } from "./timelineZoom";
-import { moveIndex, targetIndexFromDelta } from "./timelineEdit";
+import { moveIndex, snapStartFrame, targetIndexFromDelta } from "./timelineEdit";
 import {
   clampLabelColumnWidth,
   LABEL_COLUMN_KEYBOARD_STEP,
@@ -103,6 +104,8 @@ export function Timeline({
   muted,
   onPlayingChange,
   onMutedChange,
+  snapEnabled = true,
+  onSnapEnabledChange,
   onFrameChange,
   lanes,
   selectedSceneId,
@@ -134,6 +137,8 @@ export function Timeline({
   muted: boolean;
   onPlayingChange: (next: boolean) => void;
   onMutedChange: (next: boolean) => void;
+  snapEnabled?: boolean;
+  onSnapEnabledChange?: (args: { enabled: boolean }) => void;
   onFrameChange: (next: number) => void;
   lanes: TimelineLane[];
   selectedSceneId: string | null;
@@ -169,6 +174,7 @@ export function Timeline({
   const last = Math.max(0, durationInFrames - 1);
   const scrollRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const rulerRef = useRef<HTMLDivElement>(null);
   const laneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const applyingFocusRef = useRef(false);
   const didInitZoomRef = useRef(false);
@@ -192,6 +198,8 @@ export function Timeline({
   const onSelectTrackRef = useRef(onSelectTrack);
   const onReorderTracksRef = useRef(onReorderTracks);
   const lanesRef = useRef(lanes);
+  const snapEnabledRef = useRef(snapEnabled);
+  const frameRef = useRef(frame);
   onMoveSceneRef.current = onMoveScene;
   onTrimSceneRef.current = onTrimScene;
   onDropTargetTrackChangeRef.current = onDropTargetTrackChange;
@@ -199,6 +207,8 @@ export function Timeline({
   onSelectTrackRef.current = onSelectTrack;
   onReorderTracksRef.current = onReorderTracks;
   lanesRef.current = lanes;
+  snapEnabledRef.current = snapEnabled;
+  frameRef.current = frame;
 
   const [pixelsPerFrame, setPixelsPerFrame] = useState(1);
   pixelsPerFrameRef.current = pixelsPerFrame;
@@ -268,11 +278,21 @@ export function Timeline({
   );
 
   /**
+   * Keeps the pinned ruler in lock-step with the lane scrollport.
+   */
+  function syncRulerScroll({ scrollLeft }: { scrollLeft: number }) {
+    const ruler = rulerRef.current;
+    if (!ruler) return;
+    ruler.style.transform = `translateX(${-scrollLeft}px)`;
+  }
+
+  /**
    * Reads the current scroll container metrics into state.
    */
   const syncScrollMetrics = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    syncRulerScroll({ scrollLeft: el.scrollLeft });
     setScrollMetrics({
       scrollLeft: el.scrollLeft,
       clientWidth: el.clientWidth,
@@ -419,6 +439,7 @@ export function Timeline({
      * Keeps the focus bar aligned while the user scrolls.
      */
     function handleScroll() {
+      syncRulerScroll({ scrollLeft: el.scrollLeft });
       if (applyingFocusRef.current) return;
       syncScrollMetrics();
     }
@@ -616,7 +637,20 @@ export function Timeline({
         );
         const targetTrackId = trackIdFromClientY(event.clientY);
         drag.targetTrackId = targetTrackId;
-        drag.previewStart = Math.max(0, drag.originStart + deltaFrames);
+        const lane = lanesRef.current.find(
+          (entry) => entry.trackId === targetTrackId,
+        );
+        drag.previewStart = snapStartFrame({
+          frame: Math.max(0, drag.originStart + deltaFrames),
+          clips: (lane?.clips ?? []).map((clip) => ({
+            sceneId: clip.sceneId,
+            from: clip.startFrame,
+            durationInFrames: clip.durationInFrames,
+          })),
+          excludeSceneId: drag.sceneId,
+          playheadFrame: frameRef.current,
+          snap: snapEnabledRef.current,
+        });
         onDropTargetTrackChangeRef.current?.(targetTrackId);
         setClipPreview({
           sceneId: drag.sceneId,
@@ -1006,6 +1040,21 @@ export function Timeline({
           maxScroll,
           Math.max(0, panel.scrollTop + deltaY),
         );
+        return;
+      }
+
+      if (absX > 0) {
+        event.preventDefault();
+
+        let deltaX = event.deltaX;
+        if (event.deltaMode === 1) deltaX *= 16;
+        if (event.deltaMode === 2) deltaX *= scrollEl.clientWidth;
+
+        const maxScroll = Math.max(0, scrollEl.scrollWidth - scrollEl.clientWidth);
+        scrollEl.scrollLeft = Math.min(
+          maxScroll,
+          Math.max(0, scrollEl.scrollLeft + deltaX),
+        );
       }
     }
 
@@ -1175,91 +1224,168 @@ export function Timeline({
 
   return (
     <div className={`sb-dock${labelResizing ? " is-resizing-labels" : ""}`}>
-      {/* Transport: play control, timecode, undo */}
+      {/* Transport: play controls, centred snap toggle, undo */}
       <div className="sb-transport">
-        {isolated ? (
+        <div className="sb-transport-start">
+          {isolated ? (
+            <button
+              type="button"
+              className="sb-icon-btn"
+              aria-label="Back to full timeline"
+              onClick={onBack}
+            >
+              <ArrowLeft size={16} />
+            </button>
+          ) : null}
           <button
             type="button"
             className="sb-icon-btn"
-            aria-label="Back to full timeline"
-            onClick={onBack}
+            aria-label="Go to start"
+            onClick={() => {
+              onPlayingChange(false);
+              onFrameChange(0);
+            }}
           >
-            <ArrowLeft size={16} />
+            <SkipBack size={16} />
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="sb-icon-btn"
-          aria-label="Go to start"
-          onClick={() => {
-            onPlayingChange(false);
-            onFrameChange(0);
-          }}
-        >
-          <SkipBack size={16} />
-        </button>
-        <button
-          type="button"
-          className="sb-icon-btn sb-play-btn"
-          aria-pressed={playing}
-          aria-label={playing ? "Pause" : "Play"}
-          onClick={() => onPlayingChange(!playing)}
-        >
-          {playing ? <Pause size={16} /> : <Play size={16} />}
-        </button>
-        <button
-          type="button"
-          className="sb-icon-btn"
-          aria-pressed={muted}
-          aria-label={muted ? "Unmute" : "Mute"}
-          onClick={() => onMutedChange(!muted)}
-        >
-          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-        </button>
-        <span className="sb-mono">
-          {formatTimecode({ frame, fps })} / {formatTimecode({ frame: last, fps })}
-        </span>
-        <span className="sb-mono">f{frame}</span>
+          <button
+            type="button"
+            className="sb-icon-btn sb-play-btn"
+            aria-pressed={playing}
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => onPlayingChange(!playing)}
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-pressed={muted}
+            aria-label={muted ? "Unmute" : "Mute"}
+            onClick={() => onMutedChange(!muted)}
+          >
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
+          <span className="sb-mono">
+            {formatTimecode({ frame, fps })} / {formatTimecode({ frame: last, fps })}
+          </span>
+          <span className="sb-mono">f{frame}</span>
+        </div>
+
+        {/* Snap toggle sits in the true centre of the transport bar */}
+        <div className="sb-transport-center">
+          {editable ? (
+            <button
+              type="button"
+              className="sb-icon-btn"
+              aria-pressed={snapEnabled}
+              aria-label={snapEnabled ? "Disable snapping" : "Enable snapping"}
+              title={snapEnabled ? "Snapping on" : "Snapping off"}
+              onClick={() => onSnapEnabledChange?.({ enabled: !snapEnabled })}
+            >
+              <Magnet size={16} />
+            </button>
+          ) : null}
+        </div>
 
         {/* Undo / redo on the right of the transport bar */}
-        {editable ? (
-          <div className="sb-transport-actions">
-            <button
-              type="button"
-              className="sb-icon-btn"
-              aria-label="Undo"
-              title={`Undo (${undoHint})`}
-              disabled={!canUndo}
-              onClick={() => onUndo?.()}
-            >
-              <Undo2 size={16} />
-            </button>
-            <button
-              type="button"
-              className="sb-icon-btn"
-              aria-label="Redo"
-              title={`Redo (${redoHint})`}
-              disabled={!canRedo}
-              onClick={() => onRedo?.()}
-            >
-              <Redo2 size={16} />
-            </button>
-          </div>
-        ) : null}
+        <div className="sb-transport-end">
+          {editable ? (
+            <div className="sb-transport-actions">
+              <button
+                type="button"
+                className="sb-icon-btn"
+                aria-label="Undo"
+                title={`Undo (${undoHint})`}
+                disabled={!canUndo}
+                onClick={() => onUndo?.()}
+              >
+                <Undo2 size={16} />
+              </button>
+              <button
+                type="button"
+                className="sb-icon-btn"
+                aria-label="Redo"
+                title={`Redo (${redoHint})`}
+                disabled={!canRedo}
+                onClick={() => onRedo?.()}
+              >
+                <Redo2 size={16} />
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {/* Ruler + lanes (scroll vertically when dock is short) */}
       <div className="sb-timeline-body">
         <div ref={panelRef} className="sb-timeline-panel">
+          {/* Time ticks stay pinned while tracks scroll underneath */}
+          <div className="sb-timeline-header">
+            <div
+              className="sb-timeline-label-gutter"
+              style={{ width: labelWidth, height: RULER_HEIGHT }}
+            />
+            <div className="sb-ruler-viewport">
+              <div
+                ref={rulerRef}
+                className="sb-ruler"
+                style={{
+                  height: RULER_HEIGHT,
+                  width: contentWidth,
+                  transform: `translateX(${-scrollMetrics.scrollLeft}px)`,
+                }}
+                onMouseDown={seekFromEvent}
+                role="slider"
+                aria-label="Timeline"
+                aria-valuemin={0}
+                aria-valuemax={last}
+                aria-valuenow={frame}
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    onFrameChange(Math.max(0, frame - 1));
+                  }
+                  if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    onFrameChange(Math.min(last, frame + 1));
+                  }
+                }}
+              >
+                {ticks.map((tick, index) => (
+                  <div
+                    key={tick}
+                    className={`sb-ruler-tick${rulerTickEdgeClass({
+                      index,
+                      count: ticks.length,
+                    })}`}
+                    style={{ left: tick * pixelsPerFrame }}
+                  >
+                    <span>
+                      {formatFlooredTimecode({
+                        frame: tick,
+                        fps,
+                        decimals: tickDecimals,
+                      })}
+                    </span>
+                  </div>
+                ))}
+                {/* Diamond sits on the ruler/lane boundary */}
+                <div
+                  className="sb-playhead-diamond"
+                  style={{ left: playheadLeft, top: RULER_HEIGHT }}
+                  onMouseDown={seekFromEvent}
+                />
+              </div>
+            </div>
+          </div>
+
           <div
             className={`sb-timeline${reorderingTrackId ? " is-reordering-tracks" : ""}${labelResizing ? " is-resizing-labels" : ""}`}
           >
             {/* Track titles sit left of the scrollport; grip only when reorderable */}
             <div className="sb-timeline-labels" style={{ width: labelWidth }}>
-              <div
-                className="sb-timeline-label-gutter"
-                style={{ height: RULER_HEIGHT }}
-              />
               {displayLanes.map((lane, laneIndex) => {
                 const isCurrent = selectedTrackId === lane.trackId;
                 const isDropTarget = dropTargetTrackId === lane.trackId;
@@ -1344,48 +1470,6 @@ export function Timeline({
                 className="sb-timeline-stack"
                 style={{ width: contentWidth }}
               >
-                {/* Time ruler */}
-                <div
-                  className="sb-ruler"
-                  style={{ height: RULER_HEIGHT }}
-                  onMouseDown={seekFromEvent}
-                  role="slider"
-                  aria-label="Timeline"
-                  aria-valuemin={0}
-                  aria-valuemax={last}
-                  aria-valuenow={frame}
-                  tabIndex={0}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft") {
-                      event.preventDefault();
-                      onFrameChange(Math.max(0, frame - 1));
-                    }
-                    if (event.key === "ArrowRight") {
-                      event.preventDefault();
-                      onFrameChange(Math.min(last, frame + 1));
-                    }
-                  }}
-                >
-                  {ticks.map((tick, index) => (
-                    <div
-                      key={tick}
-                      className={`sb-ruler-tick${rulerTickEdgeClass({
-                        index,
-                        count: ticks.length,
-                      })}`}
-                      style={{ left: tick * pixelsPerFrame }}
-                    >
-                      <span>
-                        {formatFlooredTimecode({
-                          frame: tick,
-                          fps,
-                          decimals: tickDecimals,
-                        })}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
                 {displayLanes.map((lane, laneIndex) => (
                   <div
                     key={lane.trackId}
@@ -1402,17 +1486,9 @@ export function Timeline({
                   </div>
                 ))}
 
-                {/* Playhead overlay: diamond in ruler, stem through lanes */}
+                {/* Playhead stem through lanes; diamond lives on the pinned ruler */}
                 <div className="sb-playhead" style={{ left: playheadLeft }}>
-                  <div
-                    className="sb-playhead-diamond"
-                    style={{ top: RULER_HEIGHT }}
-                    onMouseDown={seekFromEvent}
-                  />
-                  <div
-                    className="sb-playhead-stem"
-                    style={{ top: RULER_HEIGHT }}
-                  />
+                  <div className="sb-playhead-stem" />
                 </div>
               </div>
             </div>

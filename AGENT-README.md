@@ -43,7 +43,7 @@ Then:
 2. **Write shared chrome** (`src/components/`) before scene-specific motion.
 3. **Write scene entries** (`src/scenes/*.tsx`): default export, JSON-friendly props, `AbsoluteFill` root.
 4. **Register** each scene in `video.json` (`tracks[].scenes`, component path relative to the JSON file, `props`, `durationInFrames`).
-5. **Isolate** a scene in preview by double-clicking its clip (or selecting it in the sidebar).
+5. **Isolate** a scene in preview by double-clicking its clip. Details shows the in-focus scene, or the video when nothing is in focus.
 6. **Validate**, capture **stills** at start / mid / end, then **preview**, then **render**.
 
 ```bash
@@ -228,7 +228,7 @@ Clip examples: [`clip-trim-fullscreen`](./examples/clip-trim-fullscreen/README.m
 
 ### Isolate a scene
 
-Double-click a timeline clip (or use the Back control to restore the full video). Isolation renders only that scene’s component with the current props, local frame `0`, duration = scene length. Other tracks unmount, so their audio unmounts too. The sidebar inspector edits props as a live preview override; Save writes those props back to `video.json`. Studio layout: [README.md § Preview](./README.md#preview).
+Double-click a timeline clip (or use the Back control to restore the full video). Isolation renders only that scene’s component with the current props, local frame `0`, duration = scene length. Other tracks unmount, so their audio unmounts too. Details edits props as a live preview override when that scene is in focus; Save writes those props back to `video.json`. Studio layout: [README.md § Preview](./README.md#preview).
 
 ---
 
@@ -317,7 +317,7 @@ Worked files: [`examples/hello-explainer`](./examples/hello-explainer/README.md)
 | `create <slug>` | New project. `--dir`, `--title`, `--with-audio`, `--force` |
 | `validate <video.json>` | After every JSON or asset path change. Catches schema, fade math, missing audio |
 | `still <video.json> --frame=N` | Self-audit a scene. Capture start, mid, and end before presenting |
-| `preview <video.json>` | Studio: scenes sidebar, props inspector, multi-lane timeline. `--port`, `--no-open` |
+| `preview <video.json>` | Studio: stage, details view, multi-lane timeline. `--port`, `--no-open` |
 | `render <video.json>` | Encode MP4. `--format=16x9\|all`, `--out`, `--concurrency`, `--keep-frames` |
 
 `--silent` / `--no-audio` mute **encode** audio. They do not quiet logs. `--verbose` prints FFmpeg and phase detail.

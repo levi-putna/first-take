@@ -14,21 +14,24 @@
   "assetsRoot": ".",
   "tracks": [
     {
-      "id": "visual",
-      "title": "Graphics",
-      "description": "Component scenes for the concept. Gaps during the live studio beat.",
+      "id": "background",
+      "title": "Background",
+      "description": "Solid plum canvas under the splash logo and the rest of the cut.",
       "scenes": [
         {
-          "id": "lead",
-          "title": "Lead-in",
+          "id": "bg",
+          "title": "Brand field",
           "visualType": "component",
-          "component": "src/components/LeadIn.tsx",
-          "props": {
-            "label": "First Take",
-            "subtitle": "Explainer videos you can edit, not just generate."
-          },
-          "durationInFrames": 120
-        },
+          "component": "src/components/BrandBackground.tsx",
+          "durationInFrames": 5301
+        }
+      ]
+    },
+    {
+      "id": "visual",
+      "title": "Graphics",
+      "description": "Component scenes. Starts after the splash lockup.",
+      "scenes": [
         {
           "id": "01",
           "title": "Hook",
@@ -41,7 +44,8 @@
             "audioStartSeconds": 0,
             "audioEndSeconds": 11.645
           },
-          "durationInFrames": 374
+          "durationInFrames": 374,
+          "gapBeforeFrames": 239
         },
         {
           "id": "02",
@@ -127,6 +131,121 @@
       ]
     },
     {
+      "id": "splash-logo",
+      "title": "Logo",
+      "description": "Animated First Take mark on a transparent track over the brand field.",
+      "scenes": [
+        {
+          "id": "splash",
+          "title": "Splash lockup",
+          "visualType": "component",
+          "component": "src/scenes/00-SplashLogo.tsx",
+          "props": {
+            "label": "First Take"
+          },
+          "durationInFrames": 239
+        }
+      ]
+    },
+    {
+      "id": "sfx",
+      "title": "SFX",
+      "description": "Card-flip hits when the splash record button flips to play, pause, then empty.",
+      "scenes": [
+        {
+          "id": "sfx-play",
+          "title": "Play hit",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/card-flip.wav",
+            "volumePercent": 70
+          },
+          "durationInFrames": 33,
+          "gapBeforeFrames": 92
+        },
+        {
+          "id": "sfx-pause",
+          "title": "Pause hit",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/card-flip.wav",
+            "volumePercent": 70
+          },
+          "durationInFrames": 33,
+          "gapBeforeFrames": 7
+        },
+        {
+          "id": "sfx-empty",
+          "title": "Empty hit",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/card-flip.wav",
+            "volumePercent": 70
+          },
+          "durationInFrames": 33,
+          "gapBeforeFrames": 37
+        }
+      ]
+    },
+    {
+      "id": "woosh",
+      "title": "Woosh",
+      "description": "Woosh and click hits on the splash lockup. Drag to time against the mark.",
+      "scenes": [
+        {
+          "id": "woosh-click",
+          "title": "Click",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/click.mp3",
+            "volumePercent": 70
+          },
+          "durationInFrames": 32,
+          "gapBeforeFrames": 60
+        },
+        {
+          "id": "woosh-play",
+          "title": "Play woosh",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/woosh.mp3",
+            "volumePercent": 60
+          },
+          "durationInFrames": 40,
+          "gapBeforeFrames": 0
+        },
+        {
+          "id": "woosh-pause",
+          "title": "Pause woosh",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/woosh.mp3",
+            "volumePercent": 60
+          },
+          "durationInFrames": 60,
+          "gapBeforeFrames": 0
+        },
+        {
+          "id": "woosh-empty",
+          "title": "Empty woosh",
+          "visualType": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/sfx/woosh.mp3",
+            "volumePercent": 60
+          },
+          "durationInFrames": 60,
+          "gapBeforeFrames": 10
+        }
+      ]
+    },
+    {
       "id": "screen",
       "title": "Screen",
       "description": "Preview studio capture. Replace assets/clips/screen.mp4.",
@@ -141,7 +260,7 @@
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4117
+          "gapBeforeFrames": 4236
         }
       ]
     },
@@ -160,7 +279,7 @@
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4117
+          "gapBeforeFrames": 4236
         }
       ]
     },
@@ -179,14 +298,14 @@
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4117
+          "gapBeforeFrames": 4236
         }
       ]
     },
     {
       "id": "audio",
       "title": "Audio",
-      "description": "ElevenLabs narration from frame 120. Bed optional.",
+      "description": "Looping music bed plus ElevenLabs narration after the splash.",
       "scenes": [
         {
           "id": "mix",
@@ -194,10 +313,13 @@
           "visualType": "component",
           "component": "src/scenes/Mix.tsx",
           "props": {
+            "bed": "assets/audio/music/base.mp3",
             "narration": "assets/audio/narration.mp3",
-            "voStartFrame": 120
+            "voStartFrame": 239,
+            "bedVolumePercent": 12,
+            "bedVolumeUnderVoPercent": 8
           },
-          "durationInFrames": 5182
+          "durationInFrames": 5301
         }
       ]
     }

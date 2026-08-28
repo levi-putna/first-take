@@ -5,6 +5,9 @@ import {
   LABEL_COLUMN_MAX_WIDTH,
   LABEL_COLUMN_MIN_WIDTH,
   LABEL_COLUMN_REORDER_EXTRA,
+  persistSnapEnabled,
+  readStoredSnapEnabled,
+  SNAP_ENABLED_STORAGE_KEY,
   labelColumnDefaultWidth,
   labelColumnMinWidth,
   MIN_TIMELINE_TRACK_WIDTH,
@@ -88,5 +91,19 @@ describe("clampLabelColumnWidth", () => {
         canReorderTracks: false,
       }),
     ).toBe(LABEL_COLUMN_MIN_WIDTH);
+  });
+});
+
+describe("timeline snap preference", () => {
+  it("defaults to on when nothing is stored", () => {
+    window.localStorage.removeItem(SNAP_ENABLED_STORAGE_KEY);
+    expect(readStoredSnapEnabled()).toBe(true);
+  });
+
+  it("round-trips off and on", () => {
+    persistSnapEnabled({ enabled: false });
+    expect(readStoredSnapEnabled()).toBe(false);
+    persistSnapEnabled({ enabled: true });
+    expect(readStoredSnapEnabled()).toBe(true);
   });
 });

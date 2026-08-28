@@ -214,7 +214,7 @@ totalFrames = max(trackLengths)
 
 - Vite-based app loading the same components as render.
 - Timeline scrubber bound to `currentFrame` state (not wall-clock alone - play mode advances frame by `fps`).
-- Scene isolate: double-click a timeline clip; sidebar props editor.
+- Scene isolate: double-click a timeline clip. Details shows the in-focus scene (title, duration, props), or the video when nothing is in focus.
 - Must use the same `first-take` hooks so preview matches render.
 
 ## 11. Testing strategy

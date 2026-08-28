@@ -149,11 +149,22 @@ mountStoryboard({
 function copyDir(src: string, dest: string): void {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    // Skip overwriting built JS
-    if (entry.name === "entry.js" || entry.name === "index.html") continue;
+    // Skip overwriting built JS. Skip install trees and build output.
+    if (
+      entry.name === "entry.js" ||
+      entry.name === "index.html" ||
+      entry.name === "node_modules" ||
+      entry.name === "out" ||
+      entry.name === "dist" ||
+      entry.name === ".git"
+    ) {
+      continue;
+    }
     const from = path.join(src, entry.name);
     const to = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
+    const stat = entry.isSymbolicLink() ? fs.statSync(from) : entry;
+    const isDir = "isDirectory" in stat ? stat.isDirectory() : entry.isDirectory();
+    if (isDir) {
       copyDir(from, to);
     } else {
       fs.copyFileSync(from, to);

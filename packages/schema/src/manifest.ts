@@ -32,7 +32,7 @@ export const sceneSchema = z.object({
 export const trackSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1).optional(),
-  /** Optional preview note for the lane (studio sidebar). */
+  /** Optional preview note for the lane (details view, when the track is in focus). */
   description: z.string().min(1).optional(),
   scenes: z.array(sceneSchema),
 });

@@ -8,6 +8,7 @@ import {
   reorderTracks,
   scenesFromStartFrames,
   snapFrame,
+  snapStartFrame,
   targetIndexFromDelta,
   timelineStructureEqual,
   trackPlacements,
@@ -98,6 +99,45 @@ describe("timelineEdit", () => {
         threshold: 5,
       }),
     ).toBe(20);
+  });
+
+  it("snaps a move to the playhead when within threshold", () => {
+    const moved = moveScene({
+      manifest: overlayManifest,
+      sceneId: "title-b",
+      targetTrackId: "overlay",
+      startFrame: 102,
+      playheadFrame: 100,
+    });
+    const titleB = scenePlacements(moved).find(
+      (placement) => placement.scene.id === "title-b",
+    );
+    expect(titleB?.from).toBe(100);
+  });
+
+  it("does not snap when snapping is off", () => {
+    expect(
+      snapStartFrame({
+        frame: 102,
+        clips: trackPlacements({ track: overlayManifest.tracks[1] }),
+        excludeSceneId: "title-b",
+        playheadFrame: 100,
+        snap: false,
+      }),
+    ).toBe(102);
+
+    const moved = moveScene({
+      manifest: overlayManifest,
+      sceneId: "title-b",
+      targetTrackId: "overlay",
+      startFrame: 102,
+      playheadFrame: 100,
+      snap: false,
+    });
+    const titleB = scenePlacements(moved).find(
+      (placement) => placement.scene.id === "title-b",
+    );
+    expect(titleB?.from).toBe(102);
   });
 
   it("rejects forbidden overlap on a lane", () => {
