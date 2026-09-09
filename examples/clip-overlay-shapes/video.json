@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "clip-overlay-shapes",
   "title": "Clip Overlay Shapes",
   "fps": 30,
@@ -16,14 +16,14 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Shapes over video",
-          "visualType": "component",
           "component": "src/scenes/OverlayShapes.tsx",
           "props": {},
-          "durationInFrames": 240
+          "durationInFrames": 240,
+          "type": "component"
         }
       ]
     }

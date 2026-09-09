@@ -3,10 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import {
   formatSchema,
-  validateUniqueSceneIds,
+  isSceneClip,
+  listAllClips,
+  validateUniqueClipIds,
   validateVideoFile,
   videoManifestSchema,
-  type Scene,
+  type Clip,
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
 import { sameManifestPath, type PreviewProject } from "./discover-projects.js";
@@ -247,28 +249,33 @@ function cloneJsonProps({
 }
 
 /**
- * Merge a draft scene onto its on-disk object without injecting Zod defaults.
+ * Merge a draft clip onto its on-disk object without injecting Zod defaults.
  */
-function mergeSceneOnDisk({
-  fileScene,
-  draftScene,
+function mergeClipOnDisk({
+  fileClip,
+  draftClip,
   propOverride,
+  clipFiles,
+  propOverrides,
 }: {
-  fileScene: Record<string, unknown>;
-  draftScene: Scene;
+  fileClip: Record<string, unknown>;
+  draftClip: Clip;
   propOverride?: Record<string, unknown>;
+  clipFiles: Map<string, Record<string, unknown>>;
+  propOverrides: Map<string, Record<string, unknown>>;
 }): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...fileScene };
-  next.durationInFrames = draftScene.durationInFrames;
+  const next: Record<string, unknown> = { ...fileClip };
+  next.type = draftClip.type;
+  next.durationInFrames = draftClip.durationInFrames;
 
-  if (draftScene.title) {
-    next.title = draftScene.title;
+  if (draftClip.title) {
+    next.title = draftClip.title;
   }
 
-  const gap = draftScene.gapBeforeFrames ?? 0;
+  const gap = draftClip.gapBeforeFrames ?? 0;
   if (gap > 0) {
     next.gapBeforeFrames = gap;
-  } else if ("gapBeforeFrames" in fileScene) {
+  } else if ("gapBeforeFrames" in fileClip) {
     delete next.gapBeforeFrames;
   }
 
@@ -276,21 +283,85 @@ function mergeSceneOnDisk({
     next.props = propOverride;
   }
 
+  if (isSceneClip(draftClip)) {
+    const fileInnerTracks = indexFileTracks({
+      tracks: Array.isArray(fileClip.tracks) ? fileClip.tracks : [],
+    });
+    next.tracks = draftClip.tracks.map((draftTrack) =>
+      mergeTrackOnDisk({
+        fileTrack: fileInnerTracks.get(draftTrack.id),
+        draftTrack,
+        clipFiles,
+        propOverrides,
+      }),
+    );
+    delete next.component;
+  } else {
+    next.component = draftClip.component;
+    delete next.tracks;
+  }
+
   return next;
 }
 
 /**
- * Merge a draft track onto disk, rebuilding scene membership and order.
+ * Index on-disk tracks by id.
+ */
+function indexFileTracks({
+  tracks,
+}: {
+  tracks: unknown[];
+}): Map<string, Record<string, unknown>> {
+  const map = new Map<string, Record<string, unknown>>();
+  for (const track of tracks) {
+    const entry = asPlainObject({ value: track });
+    if (!entry || typeof entry.id !== "string") continue;
+    map.set(entry.id, entry);
+  }
+  return map;
+}
+
+/**
+ * Collect every on-disk clip object by id (recursive).
+ */
+function indexFileClips({
+  tracks,
+  into,
+}: {
+  tracks: unknown[];
+  into: Map<string, Record<string, unknown>>;
+}): void {
+  for (const track of tracks) {
+    const entry = asPlainObject({ value: track });
+    if (!entry) continue;
+    const clips = Array.isArray(entry.clips)
+      ? entry.clips
+      : Array.isArray(entry.scenes)
+        ? entry.scenes
+        : [];
+    for (const clip of clips) {
+      const clipEntry = asPlainObject({ value: clip });
+      if (!clipEntry || typeof clipEntry.id !== "string") continue;
+      into.set(clipEntry.id, clipEntry);
+      if (Array.isArray(clipEntry.tracks)) {
+        indexFileClips({ tracks: clipEntry.tracks, into });
+      }
+    }
+  }
+}
+
+/**
+ * Merge a draft track onto disk, rebuilding clip membership and order.
  */
 function mergeTrackOnDisk({
   fileTrack,
   draftTrack,
-  sceneFiles,
+  clipFiles,
   propOverrides,
 }: {
   fileTrack?: Record<string, unknown>;
   draftTrack: VideoManifest["tracks"][number];
-  sceneFiles: Map<string, Record<string, unknown>>;
+  clipFiles: Map<string, Record<string, unknown>>;
   propOverrides: Map<string, Record<string, unknown>>;
 }): Record<string, unknown> {
   const next: Record<string, unknown> = fileTrack
@@ -309,19 +380,60 @@ function mergeTrackOnDisk({
     delete next.description;
   }
 
-  const scenes = draftTrack.scenes.map((draftScene) => {
-    const fileScene = sceneFiles.get(draftScene.id);
-    if (!fileScene) {
-      throw new Error(`Unknown scene id "${draftScene.id}"`);
+  const clips = draftTrack.clips.map((draftClip) => {
+    const fileClip = clipFiles.get(draftClip.id);
+    if (!fileClip) {
+      if (isSceneClip(draftClip)) {
+        return {
+          id: draftClip.id,
+          title: draftClip.title,
+          type: "scene",
+          durationInFrames: draftClip.durationInFrames,
+          ...(draftClip.gapBeforeFrames
+            ? { gapBeforeFrames: draftClip.gapBeforeFrames }
+            : {}),
+          ...(propOverrides.get(draftClip.id) ?? draftClip.props
+            ? {
+                props:
+                  propOverrides.get(draftClip.id) ?? draftClip.props ?? {},
+              }
+            : {}),
+          tracks: draftClip.tracks.map((inner) =>
+            mergeTrackOnDisk({
+              draftTrack: inner,
+              clipFiles,
+              propOverrides,
+            }),
+          ),
+        };
+      }
+      return {
+        id: draftClip.id,
+        title: draftClip.title,
+        type: "component",
+        component: draftClip.component,
+        durationInFrames: draftClip.durationInFrames,
+        ...(draftClip.gapBeforeFrames
+          ? { gapBeforeFrames: draftClip.gapBeforeFrames }
+          : {}),
+        ...(propOverrides.get(draftClip.id) ?? draftClip.props
+          ? {
+              props: propOverrides.get(draftClip.id) ?? draftClip.props ?? {},
+            }
+          : {}),
+      };
     }
-    return mergeSceneOnDisk({
-      fileScene,
-      draftScene,
-      propOverride: propOverrides.get(draftScene.id),
+    return mergeClipOnDisk({
+      fileClip,
+      draftClip,
+      propOverride: propOverrides.get(draftClip.id),
+      clipFiles,
+      propOverrides,
     });
   });
 
-  next.scenes = scenes;
+  next.clips = clips;
+  delete next.scenes;
   return next;
 }
 
@@ -359,9 +471,9 @@ export function saveStudioChangesToManifestFile({
         ),
       };
     }
-    const errors = [...validateUniqueSceneIds(parsed.data)];
-    if (!parsed.data.tracks.some((track) => track.scenes.length > 0)) {
-      errors.push("At least one track must contain a scene");
+    const errors = [...validateUniqueClipIds(parsed.data)];
+    if (!parsed.data.tracks.some((track) => track.clips.length > 0)) {
+      errors.push("At least one track must contain a clip");
     }
     if (errors.length > 0) {
       return { ok: false, errors };
@@ -389,16 +501,8 @@ export function saveStudioChangesToManifestFile({
     return { ok: false, errors: ["video.json is missing a tracks array"] };
   }
 
-  const sceneFiles = new Map<string, Record<string, unknown>>();
-  for (const track of file.tracks) {
-    const entry = asPlainObject({ value: track });
-    if (!entry || !Array.isArray(entry.scenes)) continue;
-    for (const scene of entry.scenes) {
-      const sceneEntry = asPlainObject({ value: scene });
-      if (!sceneEntry || typeof sceneEntry.id !== "string") continue;
-      sceneFiles.set(sceneEntry.id, sceneEntry);
-    }
-  }
+  const clipFiles = new Map<string, Record<string, unknown>>();
+  indexFileClips({ tracks: file.tracks, into: clipFiles });
 
   if (!timeline) {
     return saveScenePropsToManifestFile({ manifestPath, overrides });
@@ -416,17 +520,13 @@ export function saveStudioChangesToManifestFile({
       mergeTrackOnDisk({
         fileTrack: fileTracks.get(draftTrack.id),
         draftTrack,
-        sceneFiles,
+        clipFiles,
         propOverrides,
       }),
     );
 
     for (const sceneId of propOverrides.keys()) {
-      if (
-        !timeline.tracks.some((track) =>
-          track.scenes.some((scene) => scene.id === sceneId),
-        )
-      ) {
+      if (!listAllClips(timeline).some((clip) => clip.id === sceneId)) {
         return { ok: false, errors: [`Unknown scene id "${sceneId}"`] };
       }
     }
@@ -500,23 +600,39 @@ export function saveScenePropsToManifestFile({
   }
 
   const remaining = new Set(sceneIds);
-  const nextTracks = file.tracks.map((track: unknown) => {
-    const entry = asPlainObject({ value: track });
-    if (!entry || !Array.isArray(entry.scenes)) {
-      return track;
-    }
-    const scenes = entry.scenes.map((scene: unknown) => {
-      const sceneEntry = asPlainObject({ value: scene });
-      if (!sceneEntry || typeof sceneEntry.id !== "string") {
-        return scene;
-      }
-      const props = nextProps.get(sceneEntry.id);
-      if (!props) return scene;
-      remaining.delete(sceneEntry.id);
-      return { ...sceneEntry, props };
+
+  const mapTracks = (tracks: unknown[]): unknown[] =>
+    tracks.map((track: unknown) => {
+      const entry = asPlainObject({ value: track });
+      if (!entry) return track;
+      const list = Array.isArray(entry.clips)
+        ? entry.clips
+        : Array.isArray(entry.scenes)
+          ? entry.scenes
+          : null;
+      if (!list) return track;
+      const clips = list.map((scene: unknown) => {
+        const sceneEntry = asPlainObject({ value: scene });
+        if (!sceneEntry || typeof sceneEntry.id !== "string") {
+          return scene;
+        }
+        let nextClip: Record<string, unknown> = sceneEntry;
+        const props = nextProps.get(sceneEntry.id);
+        if (props) {
+          remaining.delete(sceneEntry.id);
+          nextClip = { ...sceneEntry, props };
+        }
+        if (Array.isArray(nextClip.tracks)) {
+          nextClip = { ...nextClip, tracks: mapTracks(nextClip.tracks) };
+        }
+        return nextClip;
+      });
+      const nextEntry: Record<string, unknown> = { ...entry, clips };
+      delete nextEntry.scenes;
+      return nextEntry;
     });
-    return { ...entry, scenes };
-  });
+
+  const nextTracks = mapTracks(file.tracks);
 
   if (remaining.size > 0) {
     return {

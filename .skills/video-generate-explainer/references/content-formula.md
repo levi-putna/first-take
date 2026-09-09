@@ -144,7 +144,7 @@ flips to stay visible).
 {
   "id": "02",
   "title": "Flip on edge",
-  "visualType": "component",
+  "type": "component",
   "narration": "Near the bottom of the screen? The menu flips up instead of clipping off.",
   "keyPoint": "Menu flips upward instead of clipping",
   "onScreenText": "RULE · Flip on edge",

@@ -8,6 +8,7 @@ export type TimelineClip = {
   key: string;
   sceneId: string;
   title: string;
+  type: "component" | "scene";
   startFrame: number;
   durationInFrames: number;
 };
@@ -35,9 +36,10 @@ export function timelineLanes({
     clips: placements
       .filter((placement) => placement.trackId === track.id)
       .map((placement) => ({
-        key: placement.scene.id,
-        sceneId: placement.scene.id,
-        title: placement.scene.title,
+        key: placement.clip.id,
+        sceneId: placement.clip.id,
+        title: placement.clip.title,
+        type: placement.clip.type,
         startFrame: placement.from,
         durationInFrames: placement.durationInFrames,
       })),

@@ -6,10 +6,15 @@ import {
   type VideoConfig,
 } from "@levi-putna/storyboard-core";
 import {
-  listScenes,
+  isComponentClip,
+  isSceneClip,
+  listAllClips,
+  mergeClipProps,
   totalDurationInFrames,
+  type Clip,
+  type ComponentClip,
   type Format,
-  type Scene,
+  type SceneClip,
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
 import { CompositionFromManifest } from "@levi-putna/storyboard-transitions";
@@ -18,6 +23,7 @@ import { DetailsSidebar } from "./DetailsSidebar";
 import { FormatSwitcher } from "./FormatSwitcher";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { Timeline } from "./Timeline";
+import { timelineZoomMemoryKey } from "./focusPath";
 import { useSceneAudio } from "./useSceneAudio";
 import {
   clampDockHeight,
@@ -40,14 +46,21 @@ import {
 import {
   addTrack,
   applyScenePropOverrides,
+  clipTreeIds,
+  deleteScene,
   diffScenePropOverrides,
+  duplicateScene,
+  findClipById,
+  findSceneLocation,
   moveScene,
   reorderTracks,
   studioManifestEqual,
   timelineStructureEqual,
+  tracksAtFocus,
   trimSceneEnd,
   updateScene,
   updateTrack,
+  withFocusedTracks,
 } from "./timelineEdit";
 import {
   clipBySceneId,
@@ -172,6 +185,7 @@ export function App() {
     setSavedBaseline(manifest);
     setSaveError(null);
     setDropTargetTrackId(null);
+    setFocusStack([]);
     setIsolatedSceneId(null);
     setSelectedSceneId(null);
     setSelectedTrackId(null);
@@ -186,9 +200,48 @@ export function App() {
   }, [manifest.formats, formatId]);
 
   const compositionDuration = totalDurationInFrames(workingManifest);
-  const fullLanes = useMemo(
-    () => timelineLanes({ manifest: workingManifest }),
-    [workingManifest],
+  const [focusStack, setFocusStack] = useState<string[]>([]);
+  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+  const [isolatedSceneId, setIsolatedSceneId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const persistGenerationRef = useRef(0);
+  const autoSaveTimerRef = useRef<number | null>(null);
+  const [flushSave, setFlushSave] = useState(false);
+
+  const focusedTracks = useMemo(
+    () => tracksAtFocus({ manifest: workingManifest, focusStack }),
+    [workingManifest, focusStack],
+  );
+  const focusedManifest = useMemo(
+    (): VideoManifest => ({
+      ...workingManifest,
+      tracks: focusedTracks,
+    }),
+    [workingManifest, focusedTracks],
+  );
+  const focusAncestors = useMemo((): SceneClip[] => {
+    const ancestors: SceneClip[] = [];
+    for (const clipId of focusStack) {
+      const clip = findClipById({ manifest: workingManifest, clipId });
+      if (clip && isSceneClip(clip)) ancestors.push(clip);
+    }
+    return ancestors;
+  }, [workingManifest, focusStack]);
+  const focusTitles = useMemo(
+    () => focusAncestors.map((clip) => clip.title),
+    [focusAncestors],
+  );
+  const focusedSceneDuration = useMemo(() => {
+    if (focusStack.length === 0) return compositionDuration;
+    const leaf = focusAncestors[focusAncestors.length - 1];
+    return leaf?.durationInFrames ?? compositionDuration;
+  }, [focusStack.length, focusAncestors, compositionDuration]);
+
+  const focusedLanes = useMemo(
+    () => timelineLanes({ manifest: focusedManifest }),
+    [focusedManifest],
   );
   const mergedWorking = useMemo(
     () =>
@@ -202,49 +255,58 @@ export function App() {
     () => !studioManifestEqual({ left: savedBaseline, right: mergedWorking }),
     [savedBaseline, mergedWorking],
   );
-  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-  const [isolatedSceneId, setIsolatedSceneId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const persistGenerationRef = useRef(0);
-  const autoSaveTimerRef = useRef<number | null>(null);
-  const [flushSave, setFlushSave] = useState(false);
 
-  const isolatedScene = isolatedSceneId
-    ? listScenes(workingManifest).find((scene) => scene.id === isolatedSceneId)
+  const isolatedClipRaw = isolatedSceneId
+    ? findClipById({ manifest: workingManifest, clipId: isolatedSceneId })
+    : null;
+  const isolatedComponent: ComponentClip | undefined =
+    isolatedClipRaw && isComponentClip(isolatedClipRaw)
+      ? isolatedClipRaw
+      : undefined;
+  const isolatedTimelineClip = isolatedSceneId
+    ? clipBySceneId({ lanes: focusedLanes, sceneId: isolatedSceneId })
     : undefined;
-  const isolatedClip = isolatedSceneId
-    ? clipBySceneId({ lanes: fullLanes, sceneId: isolatedSceneId })
-    : undefined;
+  const isolatedMergedProps = isolatedComponent
+    ? mergeClipProps({
+        ancestors: focusAncestors,
+        clip: isolatedComponent,
+        override: propOverrides[isolatedComponent.id],
+      })
+    : {};
 
   const sceneAudio = useSceneAudio({
     manifest: workingManifest,
-    lanes: fullLanes,
+    lanes: focusedLanes,
     isolated: Boolean(isolatedSceneId),
   });
 
-  const duration = isolatedScene
-    ? isolatedScene.durationInFrames
-    : compositionDuration;
+  const duration = isolatedComponent
+    ? isolatedComponent.durationInFrames
+    : focusedSceneDuration;
 
-  const lanes: TimelineLane[] = isolatedScene
+  // Keep the playhead inside the active duration after stepping in/out.
+  useEffect(() => {
+    setFrame((current) => Math.max(0, Math.min(current, Math.max(0, duration - 1))));
+  }, [duration]);
+
+  const lanes: TimelineLane[] = isolatedComponent
     ? [
         {
           trackId: "focus",
-          title: isolatedScene.title,
+          title: isolatedComponent.title,
           clips: [
             {
-              key: isolatedScene.id,
-              sceneId: isolatedScene.id,
-              title: isolatedScene.title,
+              key: isolatedComponent.id,
+              sceneId: isolatedComponent.id,
+              title: isolatedComponent.title,
+              type: "component",
               startFrame: 0,
-              durationInFrames: isolatedScene.durationInFrames,
+              durationInFrames: isolatedComponent.durationInFrames,
             },
           ],
         },
       ]
-    : fullLanes;
+    : focusedLanes;
 
   const config: VideoConfig = useMemo(
     () => ({
@@ -266,18 +328,37 @@ export function App() {
   }
 
   /**
-   * Step back: leave isolate mode first, then clear the timeline selection.
+   * Step back: leave isolate, then pop the focus stack, then clear selection.
    */
   function goBack() {
     if (isolatedSceneId) {
       backToTimeline();
       return;
     }
+    if (focusStack.length > 0) {
+      const poppedId = focusStack[focusStack.length - 1];
+      const parentStack = focusStack.slice(0, -1);
+      const parentLanes = timelineLanes({
+        manifest: {
+          ...workingManifest,
+          tracks: tracksAtFocus({
+            manifest: workingManifest,
+            focusStack: parentStack,
+          }),
+        },
+      });
+      const clip = clipBySceneId({ lanes: parentLanes, sceneId: poppedId });
+      setFocusStack(parentStack);
+      setPlaying(false);
+      setFrame(clip?.startFrame ?? 0);
+      clearSelection();
+      return;
+    }
     clearSelection();
   }
 
   /**
-   * Select a scene from the timeline. Seeks if the playhead is outside the clip.
+   * Select a clip from the timeline. Seeks if the playhead is outside the clip.
    */
   function selectScene({ sceneId }: { sceneId: string }) {
     setSelectedSceneId(sceneId);
@@ -288,7 +369,7 @@ export function App() {
       setFrame(0);
       return;
     }
-    const clip = clipBySceneId({ lanes: fullLanes, sceneId });
+    const clip = clipBySceneId({ lanes: focusedLanes, sceneId });
     if (!clip) return;
     if (
       frame < clip.startFrame ||
@@ -308,11 +389,35 @@ export function App() {
   }
 
   /**
-   * Isolate a scene on a local clock (double-click).
+   * Double-click a clip: step into a scene, or isolate a component leaf.
+   */
+  function activateClip({ clipId }: { clipId: string }) {
+    const clip =
+      findClipById({ manifest: focusedManifest, clipId }) ??
+      findClipById({ manifest: workingManifest, clipId });
+    if (!clip) return;
+
+    if (isSceneClip(clip)) {
+      setFocusStack((stack) => [...stack, clip.id]);
+      setIsolatedSceneId(null);
+      setSelectedSceneId(null);
+      setSelectedTrackId(null);
+      setPlaying(false);
+      setFrame(0);
+      return;
+    }
+
+    if (isComponentClip(clip)) {
+      isolateScene({ sceneId: clip.id });
+    }
+  }
+
+  /**
+   * Isolate a component clip on a local clock (double-click).
    */
   function isolateScene({ sceneId }: { sceneId: string }) {
-    const scene = listScenes(workingManifest).find((entry) => entry.id === sceneId);
-    if (!scene) return;
+    const clip = findClipById({ manifest: workingManifest, clipId: sceneId });
+    if (!clip || !isComponentClip(clip)) return;
     setSelectedSceneId(sceneId);
     setSelectedTrackId(null);
     setIsolatedSceneId(sceneId);
@@ -321,10 +426,10 @@ export function App() {
   }
 
   /**
-   * Leave isolate mode and restore the composition playhead.
+   * Leave isolate mode and restore the focused-timeline playhead.
    */
   function backToTimeline() {
-    const clip = isolatedClip;
+    const clip = isolatedTimelineClip;
     setIsolatedSceneId(null);
     setPlaying(false);
     setFrame(clip?.startFrame ?? 0);
@@ -343,6 +448,24 @@ export function App() {
         workingManifest: updater(workingManifest),
         propOverrides,
       },
+    });
+  }
+
+  /**
+   * Apply an edit against the focused nest, then write tracks back.
+   */
+  function commitFocusedEdit({
+    edit,
+  }: {
+    edit: (focused: VideoManifest) => VideoManifest;
+  }) {
+    commitManifest({
+      updater: (current) =>
+        withFocusedTracks({
+          manifest: current,
+          focusStack,
+          edit,
+        }),
     });
   }
 
@@ -378,10 +501,10 @@ export function App() {
     startFrame: number;
   }) {
     try {
-      commitManifest({
-        updater: (current) =>
+      commitFocusedEdit({
+        edit: (focused) =>
           moveScene({
-            manifest: current,
+            manifest: focused,
             sceneId,
             targetTrackId,
             startFrame,
@@ -422,10 +545,91 @@ export function App() {
     durationInFrames: number;
   }) {
     try {
-      commitManifest({
-        updater: (current) =>
-          trimSceneEnd({ manifest: current, sceneId, durationInFrames }),
+      commitFocusedEdit({
+        edit: (focused) =>
+          trimSceneEnd({
+            manifest: focused,
+            sceneId,
+            durationInFrames,
+          }),
       });
+      setSaveError(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Duplicate the focused clip onto the same track, placed after it.
+   */
+  function applyDuplicateScene({ sceneId }: { sceneId: string }) {
+    try {
+      const reservedIds = listAllClips(workingManifest).map((clip) => clip.id);
+      let clipId = "";
+      let idMap: Record<string, string> = {};
+      const nextManifest = withFocusedTracks({
+        manifest: workingManifest,
+        focusStack,
+        edit: (focused) => {
+          const result = duplicateScene({
+            manifest: focused,
+            sceneId,
+            reservedIds,
+          });
+          clipId = result.clipId;
+          idMap = result.idMap;
+          return result.manifest;
+        },
+      });
+      const nextOverrides = { ...propOverrides };
+      for (const [fromId, toId] of Object.entries(idMap)) {
+        const props = propOverrides[fromId];
+        if (props) nextOverrides[toId] = { ...props };
+      }
+      commitStudio({
+        next: {
+          workingManifest: nextManifest,
+          propOverrides: nextOverrides,
+        },
+      });
+      setSelectedSceneId(clipId);
+      setSelectedTrackId(null);
+      setSaveError(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * Delete the focused clip without rippling later start frames.
+   */
+  function applyDeleteScene({ sceneId }: { sceneId: string }) {
+    try {
+      const location = findSceneLocation({
+        manifest: focusedManifest,
+        sceneId,
+      });
+      if (!location) {
+        throw new Error(`Unknown scene "${sceneId}"`);
+      }
+      const removedIds = clipTreeIds({ clip: location.scene });
+      const nextManifest = withFocusedTracks({
+        manifest: workingManifest,
+        focusStack,
+        edit: (focused) => deleteScene({ manifest: focused, sceneId }),
+      });
+      const nextOverrides = { ...propOverrides };
+      for (const id of removedIds) {
+        delete nextOverrides[id];
+      }
+      commitStudio({
+        next: {
+          workingManifest: nextManifest,
+          propOverrides: nextOverrides,
+        },
+      });
+      setSelectedSceneId(null);
+      setSelectedTrackId(location.track.id);
       setSaveError(null);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));
@@ -705,18 +909,31 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Escape leaves isolate mode, then clears timeline selection back to video details.
+  // Escape leaves isolate, then pops the focus stack, then clears selection.
   useEffect(() => {
     if (isEmbed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (!isolatedSceneId && !selectedSceneId && !selectedTrackId) return;
+      if (
+        !isolatedSceneId &&
+        focusStack.length === 0 &&
+        !selectedSceneId &&
+        !selectedTrackId
+      ) {
+        return;
+      }
       event.preventDefault();
       goBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isEmbed, isolatedSceneId, selectedSceneId, selectedTrackId]);
+  }, [
+    isEmbed,
+    isolatedSceneId,
+    focusStack.length,
+    selectedSceneId,
+    selectedTrackId,
+  ]);
 
   // Auto-save committed edits to video.json after a short debounce.
   useEffect(() => {
@@ -749,20 +966,31 @@ export function App() {
   }, [autoSaveEnabled, studioDirty, requestSave]);
 
   const savedLanes = useMemo(
-    () => timelineLanes({ manifest: savedBaseline }),
-    [savedBaseline],
+    () =>
+      timelineLanes({
+        manifest: {
+          ...savedBaseline,
+          tracks: tracksAtFocus({
+            manifest: savedBaseline,
+            focusStack,
+          }),
+        },
+      }),
+    [savedBaseline, focusStack],
   );
 
   const selectedTrackDirty = useMemo(() => {
     if (!selectedTrackId) return false;
-    const lane = fullLanes.find((entry) => entry.trackId === selectedTrackId);
-    const savedLane = savedLanes.find((entry) => entry.trackId === selectedTrackId);
+    const lane = focusedLanes.find((entry) => entry.trackId === selectedTrackId);
+    const savedLane = savedLanes.find(
+      (entry) => entry.trackId === selectedTrackId,
+    );
     if (!lane || !savedLane) return false;
     return (
       savedLane.title !== lane.title ||
       (savedLane.description ?? "") !== (lane.description ?? "")
     );
-  }, [fullLanes, savedLanes, selectedTrackId]);
+  }, [focusedLanes, savedLanes, selectedTrackId]);
 
   // Restore and clamp dock + sidebar sizes when the shell resizes.
   useEffect(() => {
@@ -870,13 +1098,16 @@ export function App() {
     };
   }, [sidebarResizing]);
 
-  const selectedScene: Scene | undefined =
+  const selectedClip: Clip | undefined =
     selectedSceneId != null
-      ? listScenes(workingManifest).find((scene) => scene.id === selectedSceneId)
+      ? (findClipById({
+          manifest: workingManifest,
+          clipId: selectedSceneId,
+        }) ?? undefined)
       : undefined;
   const selectedProps =
     selectedSceneId != null
-      ? propOverrides[selectedSceneId] ?? selectedScene?.props ?? {}
+      ? propOverrides[selectedSceneId] ?? selectedClip?.props ?? {}
       : {};
   const saveHint =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -891,8 +1122,8 @@ export function App() {
       ? "⌘⇧Z"
       : "Ctrl+Shift+Z";
 
-  const Isolated = isolatedScene
-    ? (components[isolatedScene.component] as
+  const Isolated = isolatedComponent
+    ? (components[isolatedComponent.component] as
         | ComponentType<Record<string, unknown>>
         | undefined)
     : undefined;
@@ -928,16 +1159,22 @@ export function App() {
           playing={playing}
           muted={isEmbed ? true : muted}
         >
-          {isolatedScene && Isolated ? (
-            <Sequence from={0} durationInFrames={isolatedScene.durationInFrames}>
-              <SceneProvider sceneId={isolatedScene.id}>
-                <Isolated
-                  {...(propOverrides[isolatedScene.id] ??
-                    isolatedScene.props ??
-                    {})}
-                />
+          {isolatedComponent && Isolated ? (
+            <Sequence
+              from={0}
+              durationInFrames={isolatedComponent.durationInFrames}
+            >
+              <SceneProvider sceneId={isolatedComponent.id}>
+                <Isolated {...isolatedMergedProps} />
               </SceneProvider>
             </Sequence>
+          ) : focusStack.length > 0 ? (
+            <CompositionFromManifest
+              manifest={focusedManifest}
+              components={components}
+              scenePropOverrides={propOverrides}
+              ancestors={focusAncestors}
+            />
           ) : (
             <CompositionFromManifest
               manifest={workingManifest}
@@ -1030,14 +1267,15 @@ export function App() {
       {/* Right: selection-driven details panel */}
       <div className="sb-sidebar-host">
         <DetailsSidebar
-          manifest={workingManifest}
+          manifest={focusedManifest}
           compositionDuration={compositionDuration}
-          fullLanes={fullLanes}
+          fullLanes={focusedLanes}
           selectedSceneId={selectedSceneId}
           selectedTrackId={selectedTrackId}
-          selectedScene={selectedScene}
+          selectedClip={selectedClip}
           selectedProps={selectedProps}
           isolated={Boolean(isolatedSceneId)}
+          focused={focusStack.length > 0}
           trackDirty={selectedTrackDirty}
           saveDirty={studioDirty}
           saving={saving}
@@ -1070,9 +1308,13 @@ export function App() {
           }}
           onSceneDurationChange={({ sceneId, durationInFrames }) => {
             try {
-              commitManifest({
-                updater: (current) =>
-                  trimSceneEnd({ manifest: current, sceneId, durationInFrames }),
+              commitFocusedEdit({
+                edit: (focused) =>
+                  trimSceneEnd({
+                    manifest: focused,
+                    sceneId,
+                    durationInFrames,
+                  }),
               });
               setSaveError(null);
             } catch (err) {
@@ -1080,41 +1322,41 @@ export function App() {
             }
           }}
           onTrackTitleChange={({ trackId, title }) => {
-            commitManifest({
-              updater: (current) =>
-                updateTrack({ manifest: current, trackId, title }),
+            commitFocusedEdit({
+              edit: (focused) =>
+                updateTrack({ manifest: focused, trackId, title }),
             });
           }}
           onTrackDescriptionChange={({ trackId, description }) => {
-            commitManifest({
-              updater: (current) =>
+            commitFocusedEdit({
+              edit: (focused) =>
                 updateTrack({
-                  manifest: current,
+                  manifest: focused,
                   trackId,
                   description: description || null,
                 }),
             });
           }}
           onTrackMoveUp={(trackId) => {
-            const ids = workingManifest.tracks.map((track) => track.id);
+            const ids = focusedManifest.tracks.map((track) => track.id);
             const index = ids.indexOf(trackId);
             if (index <= 0) return;
             const next = [...ids];
             [next[index - 1], next[index]] = [next[index], next[index - 1]];
-            commitManifest({
-              updater: (current) =>
-                reorderTracks({ manifest: current, trackIds: next }),
+            commitFocusedEdit({
+              edit: (focused) =>
+                reorderTracks({ manifest: focused, trackIds: next }),
             });
           }}
           onTrackMoveDown={(trackId) => {
-            const ids = workingManifest.tracks.map((track) => track.id);
+            const ids = focusedManifest.tracks.map((track) => track.id);
             const index = ids.indexOf(trackId);
             if (index < 0 || index >= ids.length - 1) return;
             const next = [...ids];
             [next[index], next[index + 1]] = [next[index + 1], next[index]];
-            commitManifest({
-              updater: (current) =>
-                reorderTracks({ manifest: current, trackIds: next }),
+            commitFocusedEdit({
+              edit: (focused) =>
+                reorderTracks({ manifest: focused, trackIds: next }),
             });
           }}
         />
@@ -1187,23 +1429,32 @@ export function App() {
           selectedTrackId={selectedTrackId}
           onSelectScene={(sceneId) => selectScene({ sceneId })}
           onSelectTrack={(trackId) => selectTrack({ trackId })}
-          onIsolateScene={(sceneId) => isolateScene({ sceneId })}
+          onIsolateScene={(sceneId) => activateClip({ clipId: sceneId })}
           isolated={Boolean(isolatedSceneId)}
-          onBack={backToTimeline}
+          focused={focusStack.length > 0}
+          focusTitles={focusTitles}
+          zoomMemoryKey={timelineZoomMemoryKey({
+            focusStack,
+            isolatedSceneId,
+          })}
+          projectKey={workingManifest.slug}
+          onBack={goBack}
           editable={!isolatedSceneId}
           onMoveScene={applyMoveScene}
           onTrimScene={applyTrimScene}
+          onDuplicateScene={applyDuplicateScene}
+          onDeleteScene={applyDeleteScene}
           dropTargetTrackId={dropTargetTrackId}
           onDropTargetTrackChange={setDropTargetTrackId}
           onAddTrack={() => {
-            commitManifest({
-              updater: (current) => addTrack({ manifest: current }),
+            commitFocusedEdit({
+              edit: (focused) => addTrack({ manifest: focused }),
             });
           }}
           onReorderTracks={({ trackIds }) => {
-            commitManifest({
-              updater: (current) =>
-                reorderTracks({ manifest: current, trackIds }),
+            commitFocusedEdit({
+              edit: (focused) =>
+                reorderTracks({ manifest: focused, trackIds }),
             });
           }}
           canUndo={canUndo}

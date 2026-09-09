@@ -98,10 +98,10 @@ Put shared shell work in Gate 4 (`shared/BillingSettingsScreen.tsx`), not
 duplicated per scene file. List zoom targets in `visualNotes` per
 [camera-zoom-focus.md](camera-zoom-focus.md).
 
-Prefer `visualType: "component"` for the entire walkthrough. Do **not**
-propose `real-video` of the live app as the explanatory body - that
-defeats reconstruction. `real-video` remains only for brief approved
-intro/outro stings.
+Prefer `type: "component"` for the entire walkthrough. Do **not**
+propose live-app screen recordings as the explanatory body - that
+defeats reconstruction. Real footage remains only for brief approved
+intro/outro stings, embedded inside a component via `<Video />`.
 
 ## Reconstructing from the real app (Gate 4 prep)
 

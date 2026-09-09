@@ -10,7 +10,7 @@ import {
 } from "./preview-api.js";
 
 const minimalManifest = {
-  schemaVersion: 3 as const,
+  schemaVersion: 4 as const,
   slug: "solo",
   title: "Solo Video",
   formats: [{ id: "16x9", aspectRatio: "16:9", width: 640, height: 360 }],
@@ -18,10 +18,11 @@ const minimalManifest = {
     {
       id: "main",
       title: "Main",
-      scenes: [
+      clips: [
         {
           id: "01",
           title: "Hold",
+          type: "component" as const,
           component: "src/A.tsx",
           durationInFrames: 10,
           props: { headline: "Original" },
@@ -29,6 +30,7 @@ const minimalManifest = {
         {
           id: "02",
           title: "Next",
+          type: "component" as const,
           component: "src/B.tsx",
           durationInFrames: 12,
           props: { headline: "Keep me" },
@@ -67,11 +69,11 @@ describe("saveScenePropsToManifestFile", () => {
     expect(result).toEqual({ ok: true });
     const saved = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       tracks: Array<{
-        scenes: Array<{ id: string; props?: { headline?: string } }>;
+        clips: Array<{ id: string; props?: { headline?: string } }>;
       }>;
     };
-    expect(saved.tracks[0]?.scenes[0]?.props).toEqual({ headline: "Updated" });
-    expect(saved.tracks[0]?.scenes[1]?.props).toEqual({ headline: "Keep me" });
+    expect(saved.tracks[0]?.clips[0]?.props).toEqual({ headline: "Updated" });
+    expect(saved.tracks[0]?.clips[1]?.props).toEqual({ headline: "Keep me" });
   });
 
   it("does not inject Zod defaults that were omitted from the file", () => {
@@ -88,8 +90,8 @@ describe("saveScenePropsToManifestFile", () => {
     expect(saved).not.toHaveProperty("fps");
     expect(saved).not.toHaveProperty("assetsRoot");
     const scene = (
-      saved.tracks as Array<{ scenes: Array<Record<string, unknown>> }>
-    )[0]?.scenes[0];
+      saved.tracks as Array<{ clips: Array<Record<string, unknown>> }>
+    )[0]?.clips[0];
     expect(scene).not.toHaveProperty("gapBeforeFrames");
     expect(scene).not.toHaveProperty("visualType");
   });
@@ -157,11 +159,11 @@ describe("saveStudioChangesToManifestFile", () => {
           {
             id: "main",
             title: "Main",
-            scenes: [
+            clips: [
               {
                 id: "01",
                 title: "Hold",
-                visualType: "component" as const,
+                type: "component" as const,
                 component: "src/A.tsx",
                 durationInFrames: 8,
                 gapBeforeFrames: 0,
@@ -170,7 +172,7 @@ describe("saveStudioChangesToManifestFile", () => {
               {
                 id: "02",
                 title: "Next",
-                visualType: "component" as const,
+                type: "component" as const,
                 component: "src/B.tsx",
                 durationInFrames: 12,
                 gapBeforeFrames: 4,
@@ -185,13 +187,13 @@ describe("saveStudioChangesToManifestFile", () => {
     expect(result).toEqual({ ok: true });
     const saved = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       tracks: Array<{
-        scenes: Array<Record<string, unknown>>;
+        clips: Array<Record<string, unknown>>;
       }>;
     };
-    expect(saved.tracks[0]?.scenes[0]?.durationInFrames).toBe(8);
-    expect(saved.tracks[0]?.scenes[1]?.gapBeforeFrames).toBe(4);
-    expect(saved.tracks[0]?.scenes[0]).not.toHaveProperty("visualType");
-    expect(saved.tracks[0]?.scenes[1]).not.toHaveProperty("visualType");
+    expect(saved.tracks[0]?.clips[0]?.durationInFrames).toBe(8);
+    expect(saved.tracks[0]?.clips[1]?.gapBeforeFrames).toBe(4);
+    expect(saved.tracks[0]?.clips[0]).not.toHaveProperty("visualType");
+    expect(saved.tracks[0]?.clips[1]).not.toHaveProperty("visualType");
   });
 
   it("writes a renamed scene title", () => {
@@ -208,16 +210,16 @@ describe("saveStudioChangesToManifestFile", () => {
           {
             id: "main",
             title: "Main",
-            scenes: [
+            clips: [
               {
-                ...minimalManifest.tracks[0].scenes[0],
+                ...minimalManifest.tracks[0].clips[0],
                 title: "Opening hold",
-                visualType: "component" as const,
+                type: "component" as const,
                 gapBeforeFrames: 0,
               },
               {
-                ...minimalManifest.tracks[0].scenes[1],
-                visualType: "component" as const,
+                ...minimalManifest.tracks[0].clips[1],
+                type: "component" as const,
                 gapBeforeFrames: 0,
               },
             ],
@@ -229,11 +231,11 @@ describe("saveStudioChangesToManifestFile", () => {
     expect(result).toEqual({ ok: true });
     const saved = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
       tracks: Array<{
-        scenes: Array<{ id: string; title?: string }>;
+        clips: Array<{ id: string; title?: string }>;
       }>;
     };
-    expect(saved.tracks[0]?.scenes[0]?.title).toBe("Opening hold");
-    expect(saved.tracks[0]?.scenes[1]?.title).toBe("Next");
+    expect(saved.tracks[0]?.clips[0]?.title).toBe("Opening hold");
+    expect(saved.tracks[0]?.clips[1]?.title).toBe("Next");
   });
 
   it("writes a renamed video title", () => {
@@ -249,9 +251,9 @@ describe("saveStudioChangesToManifestFile", () => {
         assetsRoot: ".",
         tracks: minimalManifest.tracks.map((track) => ({
           ...track,
-          scenes: track.scenes.map((scene) => ({
+          clips: track.clips.map((scene) => ({
             ...scene,
-            visualType: "component" as const,
+            type: "component" as const,
             gapBeforeFrames: 0,
           })),
         })),
@@ -275,12 +277,12 @@ describe("saveStudioChangesToManifestFile", () => {
           {
             id: "main",
             title: "Main",
-            scenes: minimalManifest.tracks[0].scenes,
+            clips: minimalManifest.tracks[0].clips,
           },
           {
             id: "overlay",
             title: "Overlay",
-            scenes: [],
+            clips: [],
           },
         ],
       },
@@ -296,10 +298,10 @@ describe("saveStudioChangesToManifestFile", () => {
           {
             id: "main",
             title: "Main",
-            scenes: [
+            clips: [
               {
-                ...minimalManifest.tracks[0].scenes[1],
-                visualType: "component" as const,
+                ...minimalManifest.tracks[0].clips[1],
+                type: "component" as const,
                 gapBeforeFrames: 0,
               },
             ],
@@ -308,10 +310,10 @@ describe("saveStudioChangesToManifestFile", () => {
             id: "overlay",
             title: "Overlay",
             description: "Callouts",
-            scenes: [
+            clips: [
               {
-                ...minimalManifest.tracks[0].scenes[0],
-                visualType: "component" as const,
+                ...minimalManifest.tracks[0].clips[0],
+                type: "component" as const,
                 gapBeforeFrames: 0,
               },
             ],
@@ -326,13 +328,13 @@ describe("saveStudioChangesToManifestFile", () => {
       tracks: Array<{
         id: string;
         description?: string;
-        scenes: Array<{ id: string; props?: { headline?: string } }>;
+        clips: Array<{ id: string; props?: { headline?: string } }>;
       }>;
     };
     expect(saved.tracks[1]?.description).toBe("Callouts");
-    expect(saved.tracks[1]?.scenes[0]?.id).toBe("01");
-    expect(saved.tracks[1]?.scenes[0]?.props).toEqual({ headline: "Moved" });
-    expect(saved.tracks[0]?.scenes.map((scene) => scene.id)).toEqual(["02"]);
+    expect(saved.tracks[1]?.clips[0]?.id).toBe("01");
+    expect(saved.tracks[1]?.clips[0]?.props).toEqual({ headline: "Moved" });
+    expect(saved.tracks[0]?.clips.map((scene) => scene.id)).toEqual(["02"]);
   });
 });
 

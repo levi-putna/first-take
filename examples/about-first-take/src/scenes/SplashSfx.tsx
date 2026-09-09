@@ -9,14 +9,18 @@ function gainFromPercent({ percent }: { percent: number }): number {
 }
 
 /**
- * One-shot SFX clip. Place each hit on the SFX track and drag to time it.
+ * One-shot or looping SFX clip. Place each hit on the SFX track and drag to time it.
+ * Use `loop: true` for beds like keyboard typing that must cover a long visual beat.
  */
 export default function SplashSfx({
   src = "assets/audio/sfx/card-flip.wav",
   volumePercent = 70,
+  loop = false,
 }: {
   src?: string;
   volumePercent?: number;
+  /** When true, the source loops for the clip duration (typing beds). */
+  loop?: boolean;
 }) {
   const sequenceDuration = useSequenceDuration();
   const gain = gainFromPercent({ percent: volumePercent });
@@ -28,6 +32,7 @@ export default function SplashSfx({
         src={staticFile(src)}
         durationInFrames={sequenceDuration}
         volume={gain}
+        loop={loop}
       />
     </AbsoluteFill>
   );

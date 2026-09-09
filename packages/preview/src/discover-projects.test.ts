@@ -17,7 +17,7 @@ const repoRoot = path.resolve(
 );
 
 const minimalManifest = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   slug: "solo",
   title: "Solo Video",
   fps: 30,
@@ -25,11 +25,11 @@ const minimalManifest = {
   tracks: [
     {
       id: "main",
-      scenes: [
+      clips: [
         {
           id: "01",
           title: "Hold",
-          visualType: "component",
+          type: "component",
           component: "src/A.tsx",
           durationInFrames: 10,
         },

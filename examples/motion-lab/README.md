@@ -23,7 +23,7 @@ Catalogue: [examples/README.md](../README.md).
 | 07 | Progress bar fill | Main |
 | 08 | Rotation + numeric counter | Overlay |
 
-Every scene includes a bottom **frame timeline** (absolute frame index, seconds, progress bar) so you can verify timing across fades. Double-click a clip to isolate that scene.
+Every scene includes a bottom **frame timeline** (absolute frame index, seconds, progress bar) so you can verify timing across fades. Double-click a **component** clip to isolate that leaf; double-click a **scene** nest to step into its tracks.
 
 ## Commands
 

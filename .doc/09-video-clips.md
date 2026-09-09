@@ -11,9 +11,10 @@ First Take embeds real footage with a Remotion-style **offthread** path so every
 ## How First Take mirrors that
 
 1. `<Video src startFrom endAt />` registers the clip and computes media time from `useCurrentFrame()`.
-2. During `renderMedia`, Playwright mounts the composition, collects video descriptors, then **pre-extracts** a JPEG sequence for the trim window at composition `fps` (`packages/renderer/src/video-frames.ts`).
-3. The page receives `__STORYBOARD_VIDEO_FRAMES__`; `<Video>` switches to `<img>` stills for capture.
-4. Source audio is muxed via the existing Audio registry with `mediaStartSeconds` / `mediaEndSeconds` → FFmpeg `atrim`.
+2. **`endAt` is optional.** When omitted, the clip plays for the full enclosing `Sequence` (the component clip's `durationInFrames` in `video.json`), matching how `<Audio>` defaults to sequence length. Use explicit `endAt` only when you need a shorter trim window inside the source file.
+3. During `renderMedia`, Playwright mounts the composition at **every component clip start** (including nested scenes with `gapBeforeFrames`), collects video/audio descriptors, then **pre-extracts** a JPEG sequence for the trim window at composition `fps` (`packages/renderer/src/video-frames.ts`).
+4. The page receives `__STORYBOARD_VIDEO_FRAMES__`; `<Video>` switches to `<img>` stills for capture. `delayRender` blocks each screenshot until the still is decoded.
+5. Source audio is muxed via the existing Audio registry with `mediaStartSeconds` / `mediaEndSeconds` → FFmpeg `atrim`.
 
 Positioning is plain CSS: full-bleed `AbsoluteFill`, or a sized/positioned wrapper for PIP.
 

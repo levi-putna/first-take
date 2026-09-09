@@ -13,20 +13,17 @@ function gainFromPercent({ percent }: { percent: number }): number {
 }
 
 /**
- * Transparent full-length mix: looping bed plus delayed narration.
- * Bed volume percents are scene props so they can be tweaked in the studio.
+ * Looping music bed. Duck under VO with bedVolumeUnderVoPercent after voStartFrame.
  */
 export default function Mix({
-  bed,
-  narration,
-  voStartFrame = 239,
+  bed = "assets/audio/music/base.mp3",
+  voStartFrame = 69,
   bedVolumePercent = 12,
   bedVolumeUnderVoPercent = 8,
   bedFadeInSeconds = 0.8,
   bedFadeOutSeconds = 1.2,
 }: {
   bed?: string;
-  narration?: string;
   voStartFrame?: number;
   bedVolumePercent?: number;
   bedVolumeUnderVoPercent?: number;
@@ -41,37 +38,31 @@ export default function Mix({
 
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      {/* Looping music bed, quieter once narration starts */}
-      {bed ? (
-        <Audio
-          src={staticFile(bed)}
-          loop
-          volume={(localFrame) => {
-            const peak =
-              localFrame >= voStartFrame ? underVoGain : leadInGain;
-            const fadeIn = interpolate(
+      {/* Looping bed, quieter once narration starts */}
+      <Audio
+        src={staticFile(bed)}
+        loop
+        volume={(localFrame) => {
+          const peak =
+            localFrame >= voStartFrame ? underVoGain : leadInGain;
+          const fadeIn = interpolate(
+            localFrame,
+            [0, fadeInFrames],
+            [0, peak],
+            { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+          );
+          const held = localFrame < fadeInFrames ? fadeIn : peak;
+          return (
+            held *
+            interpolate(
               localFrame,
-              [0, fadeInFrames],
-              [0, peak],
+              [durationInFrames - fadeOutFrames, durationInFrames],
+              [1, 0],
               { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-            );
-            const held = localFrame < fadeInFrames ? fadeIn : peak;
-            return (
-              held *
-              interpolate(
-                localFrame,
-                [durationInFrames - fadeOutFrames, durationInFrames],
-                [1, 0],
-                { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-              )
-            );
-          }}
-        />
-      ) : null}
-      {/* Voice-over after the splash lockup */}
-      {narration ? (
-        <Audio src={staticFile(narration)} startFromFrame={voStartFrame} />
-      ) : null}
+            )
+          );
+        }}
+      />
     </AbsoluteFill>
   );
 }

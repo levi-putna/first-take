@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "first-take-kit",
   "title": "First Take scene kit",
   "fps": 30,
@@ -15,17 +15,17 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "title",
           "title": "Title",
-          "visualType": "component",
           "component": "src/scenes/TitleCard.tsx",
           "props": {
             "headline": "First Take",
             "subtitle": "Editor scene kit"
           },
-          "durationInFrames": 90
+          "durationInFrames": 90,
+          "type": "component"
         }
       ]
     }

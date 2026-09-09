@@ -11,6 +11,7 @@ import {
   useCurrentFrame,
   usePlayback,
   useSceneId,
+  useSequenceDuration,
   useVideoConfig,
 } from "@levi-putna/storyboard-core";
 import {
@@ -105,19 +106,47 @@ export function videoClipDurationInFrames({
   endAtSeconds,
   fps,
   playbackRate = 1,
-  fallbackSeconds = 5,
+  sequenceDurationInFrames,
 }: {
   startFromSeconds: number;
   endAtSeconds?: number;
   fps: number;
   playbackRate?: number;
-  fallbackSeconds?: number;
+  /** Used when endAtSeconds is omitted — typically the enclosing Sequence length. */
+  sequenceDurationInFrames?: number;
 }): number {
-  const span =
-    endAtSeconds !== undefined
-      ? Math.max(0, endAtSeconds - startFromSeconds)
-      : fallbackSeconds;
-  return Math.max(1, Math.round((span / playbackRate) * fps));
+  if (endAtSeconds !== undefined) {
+    const span = Math.max(0, endAtSeconds - startFromSeconds);
+    return Math.max(1, Math.round((span / playbackRate) * fps));
+  }
+  if (sequenceDurationInFrames !== undefined) {
+    return Math.max(1, sequenceDurationInFrames);
+  }
+  throw new Error(
+    "videoClipDurationInFrames requires endAtSeconds or sequenceDurationInFrames",
+  );
+}
+
+/**
+ * Resolve the media end time used for extraction and mux when endAt is omitted.
+ */
+export function effectiveVideoEndAtSeconds({
+  startFromSeconds,
+  endAtSeconds,
+  clipDurationInFrames,
+  fps,
+  playbackRate = 1,
+}: {
+  startFromSeconds: number;
+  endAtSeconds?: number;
+  clipDurationInFrames: number;
+  fps: number;
+  playbackRate?: number;
+}): number {
+  if (endAtSeconds !== undefined) {
+    return endAtSeconds;
+  }
+  return startFromSeconds + (clipDurationInFrames / fps) * playbackRate;
 }
 
 /**
@@ -174,13 +203,33 @@ export function Video({
   const absoluteFrame = useAbsoluteFrame();
   const playback = usePlayback();
   const sceneId = useSceneId();
+  const sequenceDuration = useSequenceDuration();
   const { fps, durationInFrames: totalFrames } = useVideoConfig();
 
   const compositionStartFrame = absoluteFrame - frame;
+  const remainingComposition = Math.max(1, totalFrames - compositionStartFrame);
+  const clipDurationInFrames = videoClipDurationInFrames({
+    startFromSeconds: startFrom,
+    endAtSeconds: endAt,
+    fps,
+    playbackRate,
+    sequenceDurationInFrames:
+      endAt === undefined
+        ? (sequenceDuration ?? remainingComposition)
+        : undefined,
+  });
+  const effectiveEndAt = effectiveVideoEndAtSeconds({
+    startFromSeconds: startFrom,
+    endAtSeconds: endAt,
+    clipDurationInFrames,
+    fps,
+    playbackRate,
+  });
+
   const cacheKey = videoClipCacheKey({
     src,
     startFromSeconds: startFrom,
-    endAtSeconds: endAt,
+    endAtSeconds: effectiveEndAt,
     fps,
     playbackRate,
   });
@@ -190,7 +239,7 @@ export function Video({
     id,
     src,
     startFromSeconds: startFrom,
-    endAtSeconds: endAt,
+    endAtSeconds: effectiveEndAt,
     startFromFrame: compositionStartFrame,
     playbackRate,
     muted,
@@ -199,27 +248,21 @@ export function Video({
 
   // Mux source audio (trimmed) unless muted
   if (!muted) {
-    const clipDuration = videoClipDurationInFrames({
-      startFromSeconds: startFrom,
-      endAtSeconds: endAt,
-      fps,
-      playbackRate,
-    });
     const audioClip: AudioClipDescriptor = {
       id: `video-audio:${id}`,
       src,
       startFromFrame: compositionStartFrame,
-      durationInFrames: clipDuration,
+      durationInFrames: clipDurationInFrames,
       loop: false,
       sceneId: sceneId ?? undefined,
       volumePerFrame: buildVolumePerFrame({
         totalFrames,
         startFromFrame: compositionStartFrame,
-        durationInFrames: clipDuration,
+        durationInFrames: clipDurationInFrames,
         volume,
       }),
       mediaStartSeconds: startFrom,
-      mediaEndSeconds: endAt,
+      mediaEndSeconds: effectiveEndAt,
     };
     getAudioRegistry().clips.set(audioClip.id, audioClip);
   }
@@ -263,7 +306,7 @@ export function Video({
         localFrame: frame,
         fps,
         startFromSeconds: startFrom,
-        endAtSeconds: endAt,
+        endAtSeconds: effectiveEndAt,
         playbackRate,
       })}
       muted={muted || playback.muted}
@@ -286,9 +329,8 @@ function OffthreadFrame({
   style?: CSSProperties;
   className?: string;
 }) {
-  const [handle] = useState(() => delayRender(`VideoFrame:${src}`));
-
   useEffect(() => {
+    const handle = delayRender(`VideoFrame:${src}`);
     let cancelled = false;
     const img = new Image();
     img.onload = async () => {
@@ -307,7 +349,7 @@ function OffthreadFrame({
       cancelled = true;
       continueRender(handle);
     };
-  }, [src, handle]);
+  }, [src]);
 
   return <img src={src} alt="" style={style} className={className} />;
 }
@@ -330,11 +372,11 @@ function Html5VideoFrame({
   style?: CSSProperties;
   className?: string;
 }) {
-  const [handle] = useState(() => delayRender(`Html5Video:${src}`));
   const [node, setNode] = useState<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (!node) return;
+    const handle = delayRender(`Html5Video:${src}:${mediaTime.toFixed(4)}`);
     let cancelled = false;
 
     const seek = async () => {
@@ -391,7 +433,7 @@ function Html5VideoFrame({
       cancelled = true;
       continueRender(handle);
     };
-  }, [node, mediaTime, src, handle, playing]);
+  }, [node, mediaTime, src, playing]);
 
   return (
     <video

@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useState } from "react";
 import {
   StoryboardProvider,
@@ -47,7 +48,9 @@ function App({
   const setFrameSafe = useCallback((n: number) => {
     resetDelayRenderState();
     // Do not clear audio clips here — Audio re-registers synchronously on each render.
-    setFrame(n);
+    flushSync(() => {
+      setFrame(n);
+    });
   }, []);
 
   useEffect(() => {
@@ -57,6 +60,7 @@ function App({
       getFrame: () => frame,
       waitForReady: async (timeoutMs = 15_000) => {
         await document.fonts.ready;
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)));
         await waitForRenderReady({ timeoutMs });
         await new Promise((r) => requestAnimationFrame(() => r(undefined)));
       },

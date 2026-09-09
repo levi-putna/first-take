@@ -6,11 +6,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.3.0] - 2026-09-09
+
 ### Added
 
 - Preview studio auto-saves timeline and prop edits to `video.json` after each
   committed change (on by default; toggle Auto in the details header). ⌘S /
   Ctrl+S still flushes immediately.
+- Nested scenes (`type: "scene"`) with step-in editing, prop cascade, and nest
+  colour on the timeline. Teaching cut: `examples/nested-scene`.
+- Timeline clips snap to the playhead while dragging.
+
+### Fixed
+
+- Render export now samples audio and video at **every nested component clip start**, so SFX inside scene nests (with `gapBeforeFrames`) are included in the mux.
+- `<Video>` without `endAt` now plays for the full enclosing sequence instead of silently capping at 5 seconds (frame extraction, on-screen playback, and muxed clip audio).
+- Frame capture re-arms `delayRender` when offthread stills or HTML5 video seeks change, and flushes React before waiting, so screenshots include decoded media.
+
+### Changed
+
+- Breaking: `video.json` is `schemaVersion` 4. `tracks[].scenes` is now
+  `tracks[].clips`. Replace `visualType` with `type` (`"component"` or
+  `"scene"`). Schema v3 manifests (and `visualType` / `tracks[].scenes`) are
+  rejected — bump and rename fields.
 
 ## [first-take 0.2.0] - 2026-08-28
 

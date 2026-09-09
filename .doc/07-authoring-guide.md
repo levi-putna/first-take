@@ -2,8 +2,10 @@
 
 Practical how-to for writing videos. Normative contracts:
 
-- Scene / video file: [06-video-json-schema.md](./06-video-json-schema.md)
+- Clip / video file: [06-video-json-schema.md](./06-video-json-schema.md)
 - Component requirements: [10-component-requirements.md](./10-component-requirements.md)
+
+A **track** holds **clips**. A clip is a **component** or a **scene**. A **scene** is a nested timeline (tracks of clips) you can step into. Double-click a scene to edit its tracks; double-click a component to isolate it.
 
 ## Frame-driven motion
 
@@ -39,7 +41,7 @@ export default function TitleCard({ headline }: { headline: string }) {
 my-video/
   video.json
   src/
-    scenes/
+    scenes/          # component modules referenced by tracks[].clips[].component
     components/
   assets/
     audio/
@@ -50,6 +52,9 @@ Scaffold that layout with:
 ```bash
 pnpm first-take create my-video
 ```
+
+Register leaves under `tracks[].clips` with `type: "component"`. Nest a timeline
+with `type: "scene"` and nested `tracks` — no extra `.tsx` for the scene itself.
 
 ## CLI
 
@@ -63,10 +68,13 @@ pnpm first-take preview my-video/video.json
 
 By default, render/still print progress and errors only. Pass `--verbose` (global) for FFmpeg output and detailed phase logs. `--silent` / `--no-audio` mute audio in the encode — they do not quiet logging.
 
-## Isolate a scene
+## Step-in vs isolate
 
-Double-click a clip on the preview timeline. That mounts only that scene on a local clock. Details edits props as a live override when that scene is in focus; committed changes auto-save to `video.json`. With nothing in focus, details shows the video. Back restores the full multi-lane timeline. Studio layout: [README.md § Preview](../README.md#preview).
+- **Scene** (blue nest colour on the parent timeline): double-click to **step into** its nested tracks. Edit inner clips; Back / Escape steps out.
+- **Component**: double-click to **isolate** that leaf on a local clock. Other tracks unmount (including their audio). Back restores the focused timeline.
+
+Details edits props as a live override when that clip is in focus; committed changes auto-save to `video.json`. With nothing in focus, details shows the video. Studio layout: [README.md § Preview](../README.md#preview). Teaching cut: [`examples/nested-scene`](../examples/nested-scene/README.md).
 
 ## Sequences
 
-Wrap timed sections in `<Sequence from={n} durationInFrames={d}>`. Inside, `useCurrentFrame()` is relative to that start — keep components reusable.
+Wrap timed sections in `<Sequence from={n} durationInFrames={d}>`. Inside, `useCurrentFrame()` is relative to that start — keep components reusable. Nested scene clips also reset local time for everything inside the nest.

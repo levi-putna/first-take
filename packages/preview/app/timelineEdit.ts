@@ -1,13 +1,18 @@
 import {
+  isSceneClip,
+  listAllClips,
+  listClips,
+  sceneIntrinsicDurationInFrames,
   scenePlacements,
-  type Scene,
+  type Clip,
+  type SceneClip,
   type Track,
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
 
 export type PlacedClip = {
   sceneId: string;
-  scene: Scene;
+  scene: Clip;
   from: number;
   durationInFrames: number;
 };
@@ -20,7 +25,7 @@ const DEFAULT_SNAP_THRESHOLD = 6;
 export function trackPlacements({ track }: { track: Track }): PlacedClip[] {
   const clips: PlacedClip[] = [];
   let cursor = 0;
-  for (const scene of track.scenes) {
+  for (const scene of track.clips) {
     cursor += scene.gapBeforeFrames ?? 0;
     clips.push({
       sceneId: scene.id,
@@ -34,28 +39,148 @@ export function trackPlacements({ track }: { track: Track }): PlacedClip[] {
 }
 
 /**
- * Locate a scene within the manifest tracks.
+ * Tracks visible at the current focus depth (root or inside a nested scene).
+ */
+export function tracksAtFocus({
+  manifest,
+  focusStack = [],
+}: {
+  manifest: VideoManifest;
+  focusStack?: string[];
+}): Track[] {
+  let tracks = manifest.tracks;
+  for (const sceneId of focusStack) {
+    let found: SceneClip | null = null;
+    for (const track of tracks) {
+      const clip = track.clips.find((entry) => entry.id === sceneId);
+      if (clip && isSceneClip(clip)) {
+        found = clip;
+        break;
+      }
+    }
+    if (!found) {
+      throw new Error(`Unknown scene "${sceneId}" in focus stack`);
+    }
+    tracks = found.tracks;
+  }
+  return tracks;
+}
+
+/**
+ * Replace tracks at the current focus depth.
+ */
+export function replaceTracksAtFocus({
+  manifest,
+  focusStack = [],
+  tracks,
+}: {
+  manifest: VideoManifest;
+  focusStack?: string[];
+  tracks: Track[];
+}): VideoManifest {
+  if (focusStack.length === 0) {
+    return { ...manifest, tracks };
+  }
+
+  const [head, ...rest] = focusStack;
+
+  const nextRoot = manifest.tracks.map((track) => ({
+    ...track,
+    clips: track.clips.map((clip) => {
+      if (clip.id !== head || !isSceneClip(clip)) return clip;
+      if (rest.length === 0) {
+        return { ...clip, tracks };
+      }
+      const nested = replaceTracksAtFocus({
+        manifest: {
+          ...manifest,
+          tracks: clip.tracks,
+        },
+        focusStack: rest,
+        tracks,
+      });
+      return { ...clip, tracks: nested.tracks };
+    }),
+  }));
+
+  return { ...manifest, tracks: nextRoot };
+}
+
+/**
+ * Apply an edit against the focused timeline, then write tracks back.
+ */
+export function withFocusedTracks({
+  manifest,
+  focusStack = [],
+  edit,
+}: {
+  manifest: VideoManifest;
+  focusStack?: string[];
+  edit: (focused: VideoManifest) => VideoManifest;
+}): VideoManifest {
+  const focused: VideoManifest = {
+    ...manifest,
+    tracks: tracksAtFocus({ manifest, focusStack }),
+  };
+  const next = edit(focused);
+  return replaceTracksAtFocus({
+    manifest,
+    focusStack,
+    tracks: next.tracks,
+  });
+}
+
+/**
+ * Locate a clip within the focused (or root) tracks.
  */
 export function findSceneLocation({
   manifest,
   sceneId,
+  focusStack = [],
 }: {
   manifest: VideoManifest;
   sceneId: string;
-}): { trackIndex: number; sceneIndex: number; track: Track; scene: Scene } | null {
-  for (let trackIndex = 0; trackIndex < manifest.tracks.length; trackIndex++) {
-    const track = manifest.tracks[trackIndex];
-    const sceneIndex = track.scenes.findIndex((scene) => scene.id === sceneId);
+  focusStack?: string[];
+}): { trackIndex: number; sceneIndex: number; track: Track; scene: Clip } | null {
+  const tracks = tracksAtFocus({ manifest, focusStack });
+  for (let trackIndex = 0; trackIndex < tracks.length; trackIndex++) {
+    const track = tracks[trackIndex];
+    const sceneIndex = track.clips.findIndex((scene) => scene.id === sceneId);
     if (sceneIndex >= 0) {
       return {
         trackIndex,
         sceneIndex,
         track,
-        scene: track.scenes[sceneIndex],
+        scene: track.clips[sceneIndex],
       };
     }
   }
   return null;
+}
+
+/**
+ * Find a clip anywhere in the tree by id.
+ */
+export function findClipById({
+  manifest,
+  clipId,
+}: {
+  manifest: VideoManifest;
+  clipId: string;
+}): Clip | null {
+  const walk = (tracks: Track[]): Clip | null => {
+    for (const track of tracks) {
+      for (const clip of track.clips) {
+        if (clip.id === clipId) return clip;
+        if (isSceneClip(clip)) {
+          const nested = walk(clip.tracks);
+          if (nested) return nested;
+        }
+      }
+    }
+    return null;
+  };
+  return walk(manifest.tracks);
 }
 
 export type SnapClip = {
@@ -187,7 +312,7 @@ export function canPlaceClip({
   sceneId: string;
   from: number;
   durationInFrames: number;
-  scene?: Scene;
+  scene?: Clip;
 }): boolean {
   const candidateEnd = from + durationInFrames;
   for (const clip of clips) {
@@ -219,7 +344,7 @@ export function nearestValidStart({
   sceneId: string;
   desiredFrom: number;
   durationInFrames: number;
-  scene?: Scene;
+  scene?: Clip;
 }): number {
   const start = Math.max(0, Math.round(desiredFrom));
   if (
@@ -272,8 +397,8 @@ export function nearestValidStart({
 export function scenesFromStartFrames({
   placements,
 }: {
-  placements: { scene: Scene; from: number }[];
-}): Scene[] {
+  placements: { scene: Clip; from: number }[];
+}): Clip[] {
   const sorted = [...placements].sort((a, b) => {
     if (a.from !== b.from) return a.from - b.from;
     return a.scene.id.localeCompare(b.scene.id);
@@ -315,7 +440,7 @@ export function rebuildTrack({
   track: Track;
   targets: { sceneId: string; from: number }[];
 }): Track {
-  const byId = new Map(track.scenes.map((scene) => [scene.id, scene]));
+  const byId = new Map(track.clips.map((scene) => [scene.id, scene]));
   const placements = targets.map((target) => {
     const scene = byId.get(target.sceneId);
     if (!scene) {
@@ -325,7 +450,7 @@ export function rebuildTrack({
   });
   return {
     ...track,
-    scenes: scenesFromStartFrames({ placements }),
+    clips: scenesFromStartFrames({ placements }),
   };
 }
 
@@ -368,7 +493,7 @@ export function moveScene({
   const sourceRebuilt = rebuildTrack({
     track: {
       ...sourceTrack,
-      scenes: remainingPlacements.map((clip) => clip.scene),
+      clips: remainingPlacements.map((clip) => clip.scene),
     },
     targets: remainingPlacements.map((clip) => ({
       sceneId: clip.sceneId,
@@ -408,9 +533,9 @@ export function moveScene({
   const targetRebuilt = rebuildTrack({
     track: {
       ...targetTrack,
-      scenes: targetTrack.scenes.some((entry) => entry.id === sceneId)
-        ? targetTrack.scenes
-        : [...targetTrack.scenes, scene],
+      clips: targetTrack.clips.some((entry) => entry.id === sceneId)
+        ? targetTrack.clips
+        : [...targetTrack.clips, scene],
     },
     targets,
   });
@@ -468,15 +593,21 @@ export function trimSceneEnd({
   if (next) {
     maxDuration = Math.min(maxDuration, next.from - clip.from);
   }
+  if (isSceneClip(location.scene)) {
+    maxDuration = Math.min(
+      maxDuration,
+      sceneIntrinsicDurationInFrames({ scene: location.scene }),
+    );
+  }
 
   const duration = Math.max(1, Math.min(requestedDuration, maxDuration));
 
-  const updatedScenes = track.scenes.map((scene) =>
+  const updatedClips = track.clips.map((scene) =>
     scene.id === sceneId ? { ...scene, durationInFrames: duration } : scene,
   );
 
   const rebuiltTrack = rebuildTrack({
-    track: { ...track, scenes: updatedScenes },
+    track: { ...track, clips: updatedClips },
     targets: clips.map((placement) => ({
       sceneId: placement.sceneId,
       from: placement.from,
@@ -488,6 +619,196 @@ export function trimSceneEnd({
   );
 
   return { ...manifest, tracks };
+}
+
+/**
+ * Every clip id in a clip tree, including nested scene contents.
+ */
+export function clipTreeIds({ clip }: { clip: Clip }): string[] {
+  const ids = [clip.id];
+  if (isSceneClip(clip)) {
+    for (const track of clip.tracks) {
+      for (const child of track.clips) {
+        ids.push(...clipTreeIds({ clip: child }));
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * Allocate a unique clip id that is not in `usedIds`.
+ */
+export function createUniqueClipId({
+  usedIds,
+  base,
+}: {
+  usedIds: Set<string>;
+  base: string;
+}): string {
+  if (!usedIds.has(base)) return base;
+  let index = 2;
+  while (usedIds.has(`${base}-${index}`)) {
+    index += 1;
+  }
+  return `${base}-${index}`;
+}
+
+/**
+ * Deep-clone a clip, reminting ids so they stay unique across the tree.
+ */
+export function cloneClipWithNewIds({
+  clip,
+  usedIds,
+}: {
+  clip: Clip;
+  usedIds: Set<string>;
+}): { clip: Clip; idMap: Record<string, string> } {
+  const idMap: Record<string, string> = {};
+  const nextId = createUniqueClipId({ usedIds, base: clip.id });
+  usedIds.add(nextId);
+  idMap[clip.id] = nextId;
+
+  if (isSceneClip(clip)) {
+    const tracks = clip.tracks.map((track) => ({
+      ...track,
+      clips: track.clips.map((child) => {
+        const nested = cloneClipWithNewIds({ clip: child, usedIds });
+        Object.assign(idMap, nested.idMap);
+        return nested.clip;
+      }),
+    }));
+    return {
+      clip: {
+        ...clip,
+        id: nextId,
+        props: clip.props ? structuredClone(clip.props) : clip.props,
+        tracks,
+      },
+      idMap,
+    };
+  }
+
+  return {
+    clip: {
+      ...clip,
+      id: nextId,
+      props: clip.props ? structuredClone(clip.props) : clip.props,
+    },
+    idMap,
+  };
+}
+
+/**
+ * Remove a clip from its track without rippling later start frames.
+ * Refuses when this is the last clip on the focused timeline.
+ */
+export function deleteScene({
+  manifest,
+  sceneId,
+}: {
+  manifest: VideoManifest;
+  sceneId: string;
+}): VideoManifest {
+  const location = findSceneLocation({ manifest, sceneId });
+  if (!location) {
+    throw new Error(`Unknown scene "${sceneId}"`);
+  }
+
+  if (listClips(manifest).length <= 1) {
+    throw new Error("Cannot delete the last clip");
+  }
+
+  const remaining = trackPlacements({ track: location.track }).filter(
+    (clip) => clip.sceneId !== sceneId,
+  );
+  const rebuilt = rebuildTrack({
+    track: {
+      ...location.track,
+      clips: remaining.map((clip) => clip.scene),
+    },
+    targets: remaining.map((clip) => ({
+      sceneId: clip.sceneId,
+      from: clip.from,
+    })),
+  });
+
+  return {
+    ...manifest,
+    tracks: manifest.tracks.map((track, index) =>
+      index === location.trackIndex ? rebuilt : track,
+    ),
+  };
+}
+
+/**
+ * Duplicate a clip on the same track, placed after the original.
+ * Nested scene contents get new ids so uniqueness holds across the tree.
+ */
+export function duplicateScene({
+  manifest,
+  sceneId,
+  reservedIds = [],
+}: {
+  manifest: VideoManifest;
+  sceneId: string;
+  reservedIds?: Iterable<string>;
+}): {
+  manifest: VideoManifest;
+  clipId: string;
+  idMap: Record<string, string>;
+} {
+  const location = findSceneLocation({ manifest, sceneId });
+  if (!location) {
+    throw new Error(`Unknown scene "${sceneId}"`);
+  }
+
+  const usedIds = new Set([
+    ...listAllClips(manifest).map((clip) => clip.id),
+    ...reservedIds,
+  ]);
+  const cloned = cloneClipWithNewIds({
+    clip: location.scene,
+    usedIds,
+  });
+
+  const existing = trackPlacements({ track: location.track });
+  const original = existing.find((clip) => clip.sceneId === sceneId);
+  if (!original) {
+    throw new Error(`Scene "${sceneId}" is not on track "${location.track.id}"`);
+  }
+
+  const validFrom = nearestValidStart({
+    clips: existing,
+    sceneId: cloned.clip.id,
+    desiredFrom: original.from + original.durationInFrames,
+    durationInFrames: cloned.clip.durationInFrames,
+  });
+
+  const rebuilt = rebuildTrack({
+    track: {
+      ...location.track,
+      clips: [...location.track.clips, cloned.clip],
+    },
+    targets: [
+      ...existing.map((clip) => ({
+        sceneId: clip.sceneId,
+        from: clip.from,
+      })),
+      { sceneId: cloned.clip.id, from: validFrom },
+    ],
+  });
+
+  return {
+    manifest: {
+      ...manifest,
+      tracks: manifest.tracks.map((track, index) =>
+        index === location.trackIndex ? rebuilt : track,
+      ),
+    },
+    clipId: cloned.clip.id,
+    idMap: cloned.idMap,
+  };
 }
 
 /**
@@ -535,7 +856,7 @@ export function addTrack({
         id: trackId,
         title: title ?? trackId,
         ...(description ? { description } : {}),
-        scenes: [],
+        clips: [],
       },
     ],
   };
@@ -583,17 +904,28 @@ export function updateScene({
   sceneId: string;
   title?: string;
 }): VideoManifest {
+  const mapClips = (clips: Clip[]): Clip[] =>
+    clips.map((clip) => {
+      let next = clip;
+      if (clip.id === sceneId) {
+        next = { ...clip };
+        if (title != null) next.title = title;
+      }
+      if (isSceneClip(next)) {
+        return { ...next, tracks: mapTracks(next.tracks) };
+      }
+      return next;
+    });
+
+  const mapTracks = (tracks: Track[]): Track[] =>
+    tracks.map((track) => ({
+      ...track,
+      clips: mapClips(track.clips),
+    }));
+
   return {
     ...manifest,
-    tracks: manifest.tracks.map((track) => ({
-      ...track,
-      scenes: track.scenes.map((scene) => {
-        if (scene.id !== sceneId) return scene;
-        const next = { ...scene };
-        if (title != null) next.title = title;
-        return next;
-      }),
-    })),
+    tracks: mapTracks(manifest.tracks),
   };
 }
 
@@ -669,7 +1001,7 @@ export function reorderTracks({
 }
 
 /**
- * Copy live prop overrides onto the matching scenes in a working manifest.
+ * Copy live prop overrides onto the matching clips in a working manifest (recursive).
  */
 export function applyScenePropOverrides({
   manifest,
@@ -680,20 +1012,31 @@ export function applyScenePropOverrides({
 }): VideoManifest {
   const ids = Object.keys(overrides);
   if (ids.length === 0) return manifest;
+
+  const mapClips = (clips: Clip[]): Clip[] =>
+    clips.map((clip) => {
+      const props = overrides[clip.id];
+      const withProps = props ? { ...clip, props } : clip;
+      if (isSceneClip(withProps)) {
+        return { ...withProps, tracks: mapTracks(withProps.tracks) };
+      }
+      return withProps;
+    });
+
+  const mapTracks = (tracks: Track[]): Track[] =>
+    tracks.map((track) => ({
+      ...track,
+      clips: mapClips(track.clips),
+    }));
+
   return {
     ...manifest,
-    tracks: manifest.tracks.map((track) => ({
-      ...track,
-      scenes: track.scenes.map((scene) => {
-        const props = overrides[scene.id];
-        return props ? { ...scene, props } : scene;
-      }),
-    })),
+    tracks: mapTracks(manifest.tracks),
   };
 }
 
 /**
- * Scene props that differ between two manifests, keyed by scene id.
+ * Clip props that differ between two manifests, keyed by clip id.
  */
 export function diffScenePropOverrides({
   from,
@@ -703,26 +1046,113 @@ export function diffScenePropOverrides({
   to: VideoManifest;
 }): Record<string, Record<string, unknown>> {
   const overrides: Record<string, Record<string, unknown>> = {};
-  const fromById = new Map<string, Scene>();
-  for (const track of from.tracks) {
-    for (const scene of track.scenes) {
-      fromById.set(scene.id, scene);
+  const fromById = new Map<string, Clip>();
+
+  const index = (tracks: Track[]) => {
+    for (const track of tracks) {
+      for (const clip of track.clips) {
+        fromById.set(clip.id, clip);
+        if (isSceneClip(clip)) index(clip.tracks);
+      }
     }
+  };
+  index(from.tracks);
+
+  const walk = (tracks: Track[]) => {
+    for (const track of tracks) {
+      for (const clip of track.clips) {
+        const previous = fromById.get(clip.id);
+        if (
+          JSON.stringify(previous?.props ?? {}) !==
+          JSON.stringify(clip.props ?? {})
+        ) {
+          overrides[clip.id] = {
+            ...((clip.props ?? {}) as Record<string, unknown>),
+          };
+        }
+        if (isSceneClip(clip)) walk(clip.tracks);
+      }
+    }
+  };
+  walk(to.tracks);
+  return overrides;
+}
+
+/**
+ * Compare clip prop bags (and nested scene props) for studio dirty-state.
+ */
+function clipPropsEqual({ left, right }: { left: Clip; right: Clip }): boolean {
+  if (
+    JSON.stringify(left.props ?? {}) !== JSON.stringify(right.props ?? {})
+  ) {
+    return false;
   }
-  for (const track of to.tracks) {
-    for (const scene of track.scenes) {
-      const previous = fromById.get(scene.id);
-      if (
-        JSON.stringify(previous?.props ?? {}) !==
-        JSON.stringify(scene.props ?? {})
-      ) {
-        overrides[scene.id] = {
-          ...((scene.props ?? {}) as Record<string, unknown>),
-        };
+  if (isSceneClip(left) && isSceneClip(right)) {
+    return tracksPropsEqual({ left: left.tracks, right: right.tracks });
+  }
+  return true;
+}
+
+/**
+ * Compare props on every clip in two track lists (recursive).
+ */
+function tracksPropsEqual({
+  left,
+  right,
+}: {
+  left: Track[];
+  right: Track[];
+}): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const leftClips = left[i].clips;
+    const rightClips = right[i].clips;
+    if (leftClips.length !== rightClips.length) return false;
+    for (let j = 0; j < leftClips.length; j++) {
+      if (!clipPropsEqual({ left: leftClips[j], right: rightClips[j] })) {
+        return false;
       }
     }
   }
-  return overrides;
+  return true;
+}
+
+/**
+ * Compare track structure including nested scene tracks (ignoring props).
+ */
+function tracksStructureEqual({
+  left,
+  right,
+}: {
+  left: Track[];
+  right: Track[];
+}): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i];
+    const b = right[i];
+    if (a.id !== b.id) return false;
+    if ((a.title ?? "") !== (b.title ?? "")) return false;
+    if ((a.description ?? "") !== (b.description ?? "")) return false;
+    if (a.clips.length !== b.clips.length) return false;
+    for (let j = 0; j < a.clips.length; j++) {
+      const sa = a.clips[j];
+      const sb = b.clips[j];
+      if (sa.id !== sb.id) return false;
+      if (sa.type !== sb.type) return false;
+      if (sa.title !== sb.title) return false;
+      if (sa.durationInFrames !== sb.durationInFrames) return false;
+      if ((sa.gapBeforeFrames ?? 0) !== (sb.gapBeforeFrames ?? 0)) return false;
+      if (isSceneClip(sa) && isSceneClip(sb)) {
+        if (!tracksStructureEqual({ left: sa.tracks, right: sb.tracks })) {
+          return false;
+        }
+      } else if (isSceneClip(sa) !== isSceneClip(sb)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /**
@@ -739,23 +1169,12 @@ export function studioManifestEqual({
   if (left.fps !== right.fps) return false;
   if (left.title !== right.title) return false;
   if (!timelineStructureEqual({ left, right })) return false;
-  for (let i = 0; i < left.tracks.length; i++) {
-    const leftScenes = left.tracks[i].scenes;
-    const rightScenes = right.tracks[i].scenes;
-    for (let j = 0; j < leftScenes.length; j++) {
-      if (
-        JSON.stringify(leftScenes[j].props ?? {}) !==
-        JSON.stringify(rightScenes[j].props ?? {})
-      ) {
-        return false;
-      }
-    }
-  }
-  return true;
+  return tracksPropsEqual({ left: left.tracks, right: right.tracks });
 }
 
 /**
  * Compare two manifests for structural timeline equality (ignoring props).
+ * Includes nested scene tracks so step-in edits are not treated as no-ops.
  */
 export function timelineStructureEqual({
   left,
@@ -764,22 +1183,8 @@ export function timelineStructureEqual({
   left: VideoManifest;
   right: VideoManifest;
 }): boolean {
-  if (left.tracks.length !== right.tracks.length) return false;
-  for (let i = 0; i < left.tracks.length; i++) {
-    const a = left.tracks[i];
-    const b = right.tracks[i];
-    if (a.id !== b.id) return false;
-    if ((a.title ?? "") !== (b.title ?? "")) return false;
-    if ((a.description ?? "") !== (b.description ?? "")) return false;
-    if (a.scenes.length !== b.scenes.length) return false;
-    for (let j = 0; j < a.scenes.length; j++) {
-      const sa = a.scenes[j];
-      const sb = b.scenes[j];
-      if (sa.id !== sb.id) return false;
-      if (sa.title !== sb.title) return false;
-      if (sa.durationInFrames !== sb.durationInFrames) return false;
-      if ((sa.gapBeforeFrames ?? 0) !== (sb.gapBeforeFrames ?? 0)) return false;
-    }
+  if (!tracksStructureEqual({ left: left.tracks, right: right.tracks })) {
+    return false;
   }
   const leftPlacements = scenePlacements(left);
   const rightPlacements = scenePlacements(right);

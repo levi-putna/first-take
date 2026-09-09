@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "three-robot",
   "title": "Three Robot",
   "fps": 30,
@@ -16,17 +16,17 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Walk",
-          "visualType": "component",
           "component": "src/scenes/RobotWalk.tsx",
           "props": {
             "clipName": "Walking",
             "metresPerSecond": 1.15
           },
-          "durationInFrames": 330
+          "durationInFrames": 330,
+          "type": "component"
         }
       ]
     }

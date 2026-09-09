@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "clip-hard-cut",
   "title": "Clip Hard Cut",
   "fps": 30,
@@ -16,22 +16,22 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "B-roll",
-          "visualType": "component",
           "component": "src/scenes/ClipA.tsx",
           "props": {},
-          "durationInFrames": 150
+          "durationInFrames": 150,
+          "type": "component"
         },
         {
           "id": "02",
           "title": "Second clip",
-          "visualType": "component",
           "component": "src/scenes/ClipB.tsx",
           "props": {},
-          "durationInFrames": 150
+          "durationInFrames": 150,
+          "type": "component"
         }
       ]
     }

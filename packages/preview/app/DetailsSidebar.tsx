@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Minus, Plus, Save } from "lucide-react";
-import type { Scene, VideoManifest } from "@levi-putna/storyboard-schema";
+import {
+  isComponentClip,
+  type Clip,
+  type VideoManifest,
+} from "@levi-putna/storyboard-schema";
 import { PropFields } from "./PropFields";
 import {
   clampDurationInFrames,
@@ -11,7 +15,7 @@ import { formatTimecode } from "./timecode";
 import type { TimelineLane } from "./timelineModel";
 
 /**
- * Right-hand details panel: video, track, or scene metadata driven by timeline selection.
+ * Right-hand details panel: video, track, or clip metadata driven by timeline selection.
  */
 export function DetailsSidebar({
   manifest,
@@ -19,9 +23,10 @@ export function DetailsSidebar({
   fullLanes,
   selectedSceneId,
   selectedTrackId,
-  selectedScene,
+  selectedClip,
   selectedProps,
   isolated = false,
+  focused = false,
   trackDirty,
   saveDirty,
   saving,
@@ -45,9 +50,11 @@ export function DetailsSidebar({
   fullLanes: TimelineLane[];
   selectedSceneId: string | null;
   selectedTrackId: string | null;
-  selectedScene?: Scene;
+  selectedClip?: Clip;
   selectedProps: Record<string, unknown>;
   isolated?: boolean;
+  /** True when the timeline is stepped into a nested scene. */
+  focused?: boolean;
   trackDirty?: boolean;
   saveDirty: boolean;
   saving: boolean;
@@ -73,7 +80,6 @@ export function DetailsSidebar({
   onTrackMoveDown: (trackId: string) => void;
 }) {
   const hasSelection = Boolean(selectedSceneId || selectedTrackId);
-  const stackedMetaLayout = Boolean(selectedScene) || !hasSelection;
   const selectedLane = selectedTrackId
     ? fullLanes.find((lane) => lane.trackId === selectedTrackId)
     : undefined;
@@ -84,22 +90,28 @@ export function DetailsSidebar({
     ? manifest.tracks.findIndex((track) => track.id === selectedTrackId)
     : -1;
 
-  const headerTitle = selectedScene
-    ? selectedScene.title
+  const headerTitle = selectedClip
+    ? selectedClip.title
     : selectedLane
       ? selectedLane.title
       : manifest.title;
+
+  const backLabel = isolated
+    ? "Back to timeline"
+    : focused
+      ? "Step out of scene"
+      : "Clear selection";
 
   return (
     <aside className="sb-sidebar sb-details-sidebar">
       {/* Details header aligned with the main app header */}
       <header className="sb-details-header">
         <div className="sb-details-title">
-          {hasSelection || isolated ? (
+          {hasSelection || isolated || focused ? (
             <button
               type="button"
               className="sb-icon-btn"
-              aria-label={isolated ? "Back to full timeline" : "Clear selection"}
+              aria-label={backLabel}
               onClick={onBack}
             >
               <ArrowLeft size={16} aria-hidden />
@@ -168,28 +180,26 @@ export function DetailsSidebar({
       </header>
 
       {/* Scrollable details body */}
-      <div
-        className={`sb-details-body${stackedMetaLayout ? " is-stacked-meta" : ""}`}
-      >
+      <div className="sb-details-body is-stacked-meta">
         {saveError ? <p className="sb-error sb-details-error">{saveError}</p> : null}
 
-        {selectedScene ? (
-          <SceneDetails
-            key={selectedScene.id}
-            scene={selectedScene}
+        {selectedClip ? (
+          <ClipDetails
+            key={selectedClip.id}
+            clip={selectedClip}
             fps={manifest.fps}
             maxDurationInFrames={maxClipDurationInFrames({
               lanes: fullLanes,
-              sceneId: selectedScene.id,
+              sceneId: selectedClip.id,
             })}
             props={selectedProps}
             onPropChange={onPropChange}
             onTitleChange={(title) =>
-              onSceneTitleChange({ sceneId: selectedScene.id, title })
+              onSceneTitleChange({ sceneId: selectedClip.id, title })
             }
             onDurationChange={({ durationInFrames }) =>
               onSceneDurationChange({
-                sceneId: selectedScene.id,
+                sceneId: selectedClip.id,
                 durationInFrames,
               })
             }
@@ -295,7 +305,7 @@ function VideoDetails({
 }
 
 /**
- * Editable track metadata when a timeline lane is selected.
+ * Editable track title, description, and order with read-only metadata in a bottom panel.
  */
 function TrackDetails({
   trackId,
@@ -322,54 +332,77 @@ function TrackDetails({
   onMoveUp: () => void;
   onMoveDown: () => void;
 }) {
-  return (
-    <div className="sb-details-section">
-      <div className="sb-details-section-head">
-        <h2 className="sb-details-label">Track</h2>
-        {dirty ? (
-          <span
-            className="sb-dirty-dot"
-            title="Pending track changes"
-            aria-label="Pending track changes"
-          />
-        ) : null}
-      </div>
-      <DetailRow label="ID" value={trackId} mono />
-      <DetailRow label="Scenes" value={String(sceneCount)} mono />
-      <BlurCommitField
-        id={`track-title-${trackId}`}
-        label="Title"
-        value={title}
-        onCommit={onTitleChange}
-      />
-      <BlurCommitField
-        id={`track-desc-${trackId}`}
-        label="Description"
-        value={description ?? ""}
-        multiline
-        rows={3}
-        placeholder="Track description"
-        onCommit={onDescriptionChange}
-      />
+  const [metaOpen, setMetaOpen] = useState(false);
 
-      {/* Timeline order: labelled stepper so drag is not the only way to rearrange */}
-      <TrackOrderField
-        trackId={trackId}
-        trackTitle={title}
-        trackIndex={trackIndex}
-        trackCount={trackCount}
-        onMoveUp={onMoveUp}
-        onMoveDown={onMoveDown}
-      />
+  useEffect(() => {
+    setMetaOpen(false);
+  }, [trackId]);
+
+  return (
+    <div className="sb-stacked-details">
+      {/* Primary: editable title, description, and timeline order */}
+      <div className="sb-stacked-details-main">
+        <div className="sb-details-section-head">
+          <h2 className="sb-details-label">Track</h2>
+          {dirty ? (
+            <span
+              className="sb-dirty-dot"
+              title="Pending track changes"
+              aria-label="Pending track changes"
+            />
+          ) : null}
+        </div>
+        <BlurCommitField
+          id={`track-title-${trackId}`}
+          label="Title"
+          value={title}
+          onCommit={onTitleChange}
+        />
+        <BlurCommitField
+          id={`track-desc-${trackId}`}
+          label="Description"
+          value={description ?? ""}
+          multiline
+          rows={3}
+          placeholder="Track description"
+          onCommit={onDescriptionChange}
+        />
+
+        {/* Timeline order: labelled stepper so drag is not the only way to rearrange */}
+        <TrackOrderField
+          trackId={trackId}
+          trackTitle={title}
+          trackIndex={trackIndex}
+          trackCount={trackCount}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
+        />
+      </div>
+
+      {/* Secondary: read-only metadata at the bottom (collapsed by default) */}
+      <details
+        className="sb-details-meta"
+        open={metaOpen}
+        onToggle={(event) => setMetaOpen(event.currentTarget.open)}
+      >
+        <summary className="sb-details-meta-summary">
+          <ChevronDown size={14} className="sb-details-meta-chevron" aria-hidden />
+          Metadata
+        </summary>
+        <div className="sb-details-meta-body">
+          <DetailRow label="ID" value={trackId} mono />
+          <DetailRow label="Scenes" value={String(sceneCount)} mono />
+        </div>
+      </details>
     </div>
   );
 }
 
 /**
- * Editable scene title and duration with live prop overrides and metadata in a bottom panel.
+ * Editable clip title and duration with live prop overrides and metadata in a bottom panel.
  */
-function SceneDetails({
-  scene,
+function ClipDetails({
+  clip,
   fps,
   maxDurationInFrames,
   props,
@@ -377,7 +410,7 @@ function SceneDetails({
   onTitleChange,
   onDurationChange,
 }: {
-  scene: Scene;
+  clip: Clip;
   fps: number;
   maxDurationInFrames: number | null;
   props: Record<string, unknown>;
@@ -386,38 +419,39 @@ function SceneDetails({
   onDurationChange: (args: { durationInFrames: number }) => void;
 }) {
   const [metaOpen, setMetaOpen] = useState(false);
+  const isLeaf = isComponentClip(clip);
 
   useEffect(() => {
     setMetaOpen(false);
-  }, [scene.id]);
+  }, [clip.id]);
 
   return (
     <div className="sb-stacked-details">
-      {/* Primary: editable title and duration, then component props */}
+      {/* Primary: editable title and duration, then clip props */}
       <div className="sb-stacked-details-main">
-        {/* Scene name in the editor — not a rendered page element */}
+        {/* Clip name in the editor — not a rendered page element */}
         <BlurCommitField
-          id={`scene-title-${scene.id}`}
+          id={`scene-title-${clip.id}`}
           label="Title"
-          value={scene.title}
+          value={clip.title}
           onCommit={onTitleChange}
         />
 
         {/* Fine-grained duration: time in, frames stored at project fps */}
         <DurationField
-          sceneId={scene.id}
-          durationInFrames={scene.durationInFrames}
+          sceneId={clip.id}
+          durationInFrames={clip.durationInFrames}
           fps={fps}
           maxDurationInFrames={maxDurationInFrames}
           onCommit={onDurationChange}
         />
 
-        {/* Props that the scene component actually receives */}
+        {/* Props for this clip (cascades into leaves when this is a scene) */}
         <div className="sb-details-section sb-details-props">
           <div className="sb-details-section-head">
             <h2 className="sb-details-label">Props</h2>
           </div>
-          <PropFields key={scene.id} values={props} onChange={onPropChange} />
+          <PropFields key={clip.id} values={props} onChange={onPropChange} />
         </div>
       </div>
 
@@ -432,12 +466,14 @@ function SceneDetails({
           Metadata
         </summary>
         <div className="sb-details-meta-body">
-          <DetailRow label="ID" value={scene.id} mono />
-          <DetailRow label="Component" value={scene.component} mono />
-          <DetailRow label="Visual type" value={scene.visualType} />
+          <DetailRow label="ID" value={clip.id} mono />
+          <DetailRow label="Type" value={clip.type} />
+          {isLeaf ? (
+            <DetailRow label="Component" value={clip.component} mono />
+          ) : null}
           <DetailRow
             label="Gap before"
-            value={`${scene.gapBeforeFrames ?? 0}f`}
+            value={`${clip.gapBeforeFrames ?? 0}f`}
             mono
           />
         </div>

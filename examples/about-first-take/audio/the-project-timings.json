@@ -1,0 +1,100 @@
+{
+  "scene": "03 The project",
+  "source": "examples/about-first-take/audio/alignment.json",
+  "fps": 30,
+  "nest": {
+    "durationInFrames": 753,
+    "parentStartFrame": 1208,
+    "parentEndFrame": 1961,
+    "narrationStartSeconds": 33.286,
+    "narrationEndSeconds": 57.423,
+    "nextSceneNarrationStartSeconds": 58.375,
+    "approach": "ide-preview-export-loop"
+  },
+  "pauses": [
+    {
+      "after": "thesis",
+      "nestSeconds": { "start": 1.474, "end": 2.101 },
+      "nestFrames": { "start": 44, "end": 63 },
+      "note": "0.3s break before Scenes are React components"
+    },
+    {
+      "after": "source-assets",
+      "nestSeconds": { "start": 10.808, "end": 11.203 },
+      "nestFrames": { "start": 324, "end": 336 },
+      "note": "0.3s break before That means your agent"
+    }
+  ],
+  "phrases": [
+    {
+      "id": "thesis",
+      "act": "1 Thesis",
+      "spoken": "The video is the project",
+      "picture": "IDE springs in. Explorer shows about-first-take as a real project folder.",
+      "nestFrames": { "start": 0, "end": 44 }
+    },
+    {
+      "id": "react-scenes",
+      "act": "2 Structure",
+      "spoken": "Scenes are React components",
+      "picture": "Tab flip to TitleCard.tsx. Source visible.",
+      "nestFrames": { "start": 63, "end": 112 }
+    },
+    {
+      "id": "json-timeline",
+      "act": "2 Structure",
+      "spoken": "The timeline is JSON",
+      "picture": "Tab flip to video.json. tracks/clips structure highlighted.",
+      "nestFrames": { "start": 124, "end": 166 }
+    },
+    {
+      "id": "source-assets",
+      "act": "2 Structure",
+      "spoken": "Your images, video and audio sit alongside the rest of the source",
+      "picture": "Short assets pane (chips), then back to TitleCard.tsx for the repo hold.",
+      "nestFrames": { "start": 189, "end": 255 }
+    },
+    {
+      "id": "like-app",
+      "act": "3 Loop",
+      "spoken": "That means your agent can work on a video the same way it works on your application",
+      "picture": "Hold the IDE as a real repo on TitleCard.tsx. Agent column quiet.",
+      "nestFrames": { "start": 336, "end": 477 }
+    },
+    {
+      "id": "reading",
+      "act": "3 Loop",
+      "spoken": "reading the project",
+      "picture": "Explorer / agent sweep lights files in order.",
+      "nestFrames": { "start": 501, "end": 534 }
+    },
+    {
+      "id": "editing",
+      "act": "3 Loop",
+      "spoken": "making precise edits",
+      "picture": "Back on TitleCard.tsx. Support line selected and retyped.",
+      "nestFrames": { "start": 554, "end": 597 }
+    },
+    {
+      "id": "previewing",
+      "act": "3 Loop",
+      "spoken": "previewing the result",
+      "picture": "Smash into First Take preview (stage, details, multi-track timeline). Playhead already moving.",
+      "nestFrames": { "start": 598, "end": 675 }
+    },
+    {
+      "id": "iterating",
+      "act": "3 Loop",
+      "spoken": "iterating on your direction",
+      "picture": "Export starts. Progress on about-first-take.mp4.",
+      "nestFrames": { "start": 675, "end": 719 }
+    },
+    {
+      "id": "export-hold",
+      "act": "3 Loop",
+      "spoken": "",
+      "picture": "MP4 file glyph lands. Hold into beat 4.",
+      "nestFrames": { "start": 719, "end": 753 }
+    }
+  ]
+}

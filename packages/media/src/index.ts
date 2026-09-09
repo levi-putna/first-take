@@ -14,6 +14,7 @@ export {
   clearVideoClips,
   videoClipCacheKey,
   videoClipDurationInFrames,
+  effectiveVideoEndAtSeconds,
   mediaTimeForFrame,
   type VideoClipDescriptor,
 } from "./Video.js";

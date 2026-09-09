@@ -25,7 +25,7 @@ Catalogue: [examples/README.md](../README.md).
 | Visual | Lead-in (120f, jingle), Hook (90f), Fix (120f with a 15f fade) |
 | Audio | Mix (315f): bed + narration from frame 120 |
 
-Composition length is 315 frames (no tail). Double-click a clip in preview to isolate that scene.
+Composition length is 315 frames (no tail). Double-click a **component** clip in preview to isolate that leaf; double-click a **scene** nest to step into its tracks.
 
 ## Commands
 

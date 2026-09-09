@@ -4,13 +4,19 @@ import {
   SceneProvider,
   Sequence,
 } from "@levi-putna/storyboard-core";
-import type { Scene } from "@levi-putna/storyboard-schema";
+import {
+  isComponentClip,
+  isSceneClip,
+  mergeClipProps,
+  type Clip,
+  type SceneClip,
+} from "@levi-putna/storyboard-schema";
 
 export type ComponentMap = Record<string, ComponentType<Record<string, unknown>>>;
 
 type Placement = {
-  scene: Scene;
-  /** Global-from within the TransitionSeries (starts at 0). */
+  clip: Clip;
+  /** Local-from within the TransitionSeries (starts at 0). */
   from: number;
   durationInFrames: number;
 };
@@ -18,53 +24,133 @@ type Placement = {
 /**
  * Compute sequence placements with gaps between clips.
  */
-export function computeScenePlacements(scenes: Scene[]): Placement[] {
+export function computeClipPlacements(clips: Clip[]): Placement[] {
   const placements: Placement[] = [];
   let cursor = 0;
-  for (const scene of scenes) {
-    cursor += scene.gapBeforeFrames ?? 0;
+  for (const clip of clips) {
+    cursor += clip.gapBeforeFrames ?? 0;
     placements.push({
-      scene,
+      clip,
       from: cursor,
-      durationInFrames: scene.durationInFrames,
+      durationInFrames: clip.durationInFrames,
     });
-    cursor += scene.durationInFrames;
+    cursor += clip.durationInFrames;
   }
   return placements;
 }
 
 /**
- * Play scenes in order on one track. Fades and wipes belong in the scene components.
+ * @deprecated Use computeClipPlacements.
+ */
+export function computeScenePlacements(clips: Clip[]): Placement[] {
+  return computeClipPlacements(clips);
+}
+
+/**
+ * Render nested scene tracks inside a Sequence of the instance duration.
+ */
+function NestedSceneComposition({
+  scene,
+  components,
+  ancestors,
+  propOverrides,
+}: {
+  scene: SceneClip;
+  components: ComponentMap;
+  ancestors: SceneClip[];
+  propOverrides?: Record<string, Record<string, unknown>>;
+}) {
+  const nextAncestors = [...ancestors, scene];
+  return (
+    <AbsoluteFill>
+      {scene.tracks.map((track) => (
+        <TransitionSeries
+          key={track.id}
+          clips={track.clips}
+          components={components}
+          ancestors={nextAncestors}
+          propOverrides={propOverrides}
+        />
+      ))}
+    </AbsoluteFill>
+  );
+}
+
+/**
+ * Play clips in order on one track. Fades and wipes belong in the components.
  */
 export function TransitionSeries({
-  scenes,
+  clips,
   components,
+  ancestors = [],
+  propOverrides,
+  /** @deprecated Use clips. */
+  scenes,
 }: {
-  scenes: Scene[];
+  clips?: Clip[];
   components: ComponentMap;
+  ancestors?: SceneClip[];
+  propOverrides?: Record<string, Record<string, unknown>>;
+  scenes?: Clip[];
 }) {
-  const placements = computeScenePlacements(scenes);
+  const list = clips ?? scenes ?? [];
+  const placements = computeClipPlacements(list);
 
   return (
     <AbsoluteFill>
       {placements.map((placement) => {
-        const Comp = components[placement.scene.component];
-        if (!Comp) {
-          throw new Error(
-            `Missing component for path "${placement.scene.component}" (scene ${placement.scene.id})`,
+        const { clip } = placement;
+        const override = propOverrides?.[clip.id];
+
+        if (isSceneClip(clip)) {
+          return (
+            <Sequence
+              key={clip.id}
+              from={placement.from}
+              durationInFrames={placement.durationInFrames}
+              name={clip.title}
+            >
+              <SceneProvider sceneId={clip.id}>
+                <NestedSceneComposition
+                  scene={
+                    override ? { ...clip, props: { ...clip.props, ...override } } : clip
+                  }
+                  components={components}
+                  ancestors={ancestors}
+                  propOverrides={propOverrides}
+                />
+              </SceneProvider>
+            </Sequence>
           );
         }
 
+        if (!isComponentClip(clip)) {
+          return null;
+        }
+
+        const Comp = components[clip.component];
+        if (!Comp) {
+          throw new Error(
+            `Missing component for path "${clip.component}" (clip ${clip.id})`,
+          );
+        }
+
+        const mergedProps = mergeClipProps({
+          ancestors,
+          clip,
+          override,
+        });
+
         return (
           <Sequence
-            key={placement.scene.id}
+            key={clip.id}
             from={placement.from}
             durationInFrames={placement.durationInFrames}
-            name={placement.scene.title}
+            name={clip.title}
           >
-            <SceneProvider sceneId={placement.scene.id}>
+            <SceneProvider sceneId={clip.id}>
               <AbsoluteFill>
-                <Comp {...(placement.scene.props ?? {})} />
+                <Comp {...mergedProps} />
               </AbsoluteFill>
             </SceneProvider>
           </Sequence>

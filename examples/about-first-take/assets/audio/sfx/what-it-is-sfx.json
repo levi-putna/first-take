@@ -1,0 +1,62 @@
+[
+  {
+    "file": "keyboard-type.mp3",
+    "duration": 4,
+    "frames": 120
+  },
+  {
+    "file": "generate-stream.mp3",
+    "duration": 2,
+    "frames": 60
+  },
+  {
+    "file": "ui-click.mp3",
+    "duration": 0.48,
+    "frames": 15
+  },
+  {
+    "file": "takeover-whoosh.mp3",
+    "duration": 1.2,
+    "frames": 36
+  },
+  {
+    "file": "takeover-hit.mp3",
+    "duration": 0.52,
+    "frames": 16
+  },
+  {
+    "file": "graphic-draw.mp3",
+    "duration": 0.8,
+    "frames": 24
+  },
+  {
+    "file": "overlay-glass.mp3",
+    "duration": 0.680249,
+    "frames": 21
+  },
+  {
+    "file": "spring-whoosh.mp3",
+    "duration": 0.680249,
+    "frames": 21
+  },
+  {
+    "file": "cut-snap.mp3",
+    "duration": 0.48,
+    "frames": 15
+  },
+  {
+    "file": "timing-tick.mp3",
+    "duration": 0.6,
+    "frames": 18
+  },
+  {
+    "file": "pass-whoosh.mp3",
+    "duration": 1.2,
+    "frames": 36
+  },
+  {
+    "file": "export-complete.mp3",
+    "duration": 0.72,
+    "frames": 22
+  }
+]

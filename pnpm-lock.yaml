@@ -292,6 +292,19 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  examples/nested-scene:
+    dependencies:
+      first-take:
+        specifier: 0.2.0
+        version: link:../../packages/cli
+    devDependencies:
+      react:
+        specifier: ^19.1.0
+        version: 19.2.8
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   examples/solid-frames:
     dependencies:
       first-take:

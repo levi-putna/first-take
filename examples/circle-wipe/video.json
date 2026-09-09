@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "circle-wipe",
   "title": "Circle Wipe",
   "fps": 30,
@@ -22,39 +22,39 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Teal circle",
-          "visualType": "component",
           "component": "src/scenes/01-TealCircle.tsx",
           "props": {},
-          "durationInFrames": 180
+          "durationInFrames": 180,
+          "type": "component"
         },
         {
           "id": "02",
           "title": "Amber square",
-          "visualType": "component",
           "component": "src/scenes/02-AmberSquare.tsx",
           "props": {},
-          "durationInFrames": 180
+          "durationInFrames": 180,
+          "type": "component"
         }
       ]
     },
     {
       "id": "wipe",
       "title": "Wipe",
-      "scenes": [
+      "clips": [
         {
           "id": "wipe",
           "title": "Circle wipe",
-          "visualType": "component",
           "component": "src/scenes/Wipe.tsx",
           "props": {
             "pauseMs": 300
           },
           "durationInFrames": 90,
-          "gapBeforeFrames": 135
+          "gapBeforeFrames": 135,
+          "type": "component"
         }
       ]
     }

@@ -45,7 +45,7 @@
       "charStart": 850,
       "charEnd": 1224,
       "narration": "Build an explainer video alongside the feature it documents. Create launch content in the same repo as your product. Update a screen recording when the UI changes. Commit the video with the code that changed it. <break time=\"0.4s\" /> And because the composition is code, the same project can publish to landscape, portrait or square without rebuilding the video from scratch.",
-      "durationInFrames": 783
+      "durationInFrames": 809
     },
     {
       "id": "05",
@@ -55,7 +55,7 @@
       "charStart": 1226,
       "charEnd": 1631,
       "narration": "You are not limited to generated motion graphics either. <break time=\"0.3s\" /> Drop in video, audio and images. Cut them. Trim them. Position them anywhere. <break time=\"0.3s\" /> A talking head in the corner. A screen recording full frame. A still behind the type. Product UI with animated callouts. Music underneath. <break time=\"0.3s\" /> Your agent can create the graphics and animation around all of it.",
-      "durationInFrames": 743
+      "durationInFrames": 857
     },
     {
       "id": "06",
@@ -85,7 +85,7 @@
       "charStart": 2573,
       "charEnd": 2772,
       "narration": "You stay the director. <break time=\"0.25s\" /> Your agent does the work. <break time=\"0.25s\" /> And your video stays editable. <break time=\"0.4s\" /> First Take is the video toolchain for coding agents.",
-      "durationInFrames": 286
+      "durationInFrames": 346
     }
   ]
 }

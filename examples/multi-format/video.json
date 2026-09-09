@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "multi-format",
   "title": "Multi Format",
   "fps": 30,
@@ -22,14 +22,14 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Green",
-          "visualType": "component",
           "component": "src/scenes/Green.tsx",
           "props": {},
-          "durationInFrames": 30
+          "durationInFrames": 30,
+          "type": "component"
         }
       ]
     }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "clip-zoom-presenter",
   "title": "Clip Zoom Presenter",
   "fps": 30,
@@ -16,14 +16,14 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Zoom in, hold, zoom out",
-          "visualType": "component",
           "component": "src/scenes/ZoomPresenter.tsx",
           "props": {},
-          "durationInFrames": 240
+          "durationInFrames": 240,
+          "type": "component"
         }
       ]
     }

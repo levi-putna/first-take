@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { listScenes, type VideoManifest } from "@levi-putna/storyboard-schema";
+import {
+  listComponentClips,
+  type VideoManifest,
+} from "@levi-putna/storyboard-schema";
 import {
   clipsFromSceneProps,
   mergeSceneAudioClips,
@@ -86,7 +89,7 @@ export function useSceneAudio({
 
   const sceneKey = useMemo(
     () =>
-      listScenes(manifest)
+      listComponentClips(manifest)
         .map(
           (scene) =>
             `${scene.id}:${scene.component}:${JSON.stringify(scene.props ?? {})}`,
@@ -156,7 +159,7 @@ export function useSceneAudio({
 
   return useMemo(() => {
     const combined: Record<string, SceneAudioClip[]> = {};
-    for (const scene of listScenes(manifest)) {
+    for (const scene of listComponentClips(manifest)) {
       combined[scene.id] = mergeSceneAudioClips({
         clips: [
           ...clipsFromSceneProps({ props: scene.props }),

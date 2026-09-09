@@ -1,0 +1,139 @@
+{
+  "scene": "02 What it is",
+  "source": "examples/about-first-take/audio/alignment.json",
+  "fps": 30,
+  "nest": {
+    "durationInFrames": 625,
+    "parentStartFrame": 583,
+    "parentEndFrame": 1208,
+    "narrationStartSeconds": 12.458,
+    "narrationEndSeconds": 33.007,
+    "nextSceneNarrationStartSeconds": 33.286,
+    "approach": "option-c-prompt-smash-showoff"
+  },
+  "pauses": [
+    {
+      "after": "identity-agent",
+      "nestSeconds": {
+        "start": 7.639,
+        "end": 8.068
+      },
+      "nestFrames": {
+        "start": 229,
+        "end": 242
+      },
+      "note": "0.3s break tag. Describe begins at nest 8.068s / frame 242."
+    },
+    {
+      "after": "ask-describe",
+      "nestSeconds": {
+        "start": 9.74,
+        "end": 10.437
+      },
+      "nestFrames": {
+        "start": 292,
+        "end": 313
+      },
+      "note": "Natural pause before Ask your agent / takeover smash"
+    }
+  ],
+  "phrases": [
+    {
+      "id": "identity-name",
+      "act": "1 Identity",
+      "spoken": "It is a code-based video editor",
+      "picture": "IDE in. Composer visible. Prompt starts typing.",
+      "nestFrames": { "start": 0, "end": 69 }
+    },
+    {
+      "id": "identity-designed",
+      "act": "1 Identity",
+      "spoken": "designed from the ground up",
+      "picture": "Prompt continues in composer",
+      "nestFrames": { "start": 77, "end": 116 }
+    },
+    {
+      "id": "identity-agent",
+      "act": "1 Identity",
+      "spoken": "so your coding agent can create and edit alongside you",
+      "picture": "Agent generates TitleCard.tsx, then user selects and tweaks support line",
+      "nestFrames": { "start": 124, "end": 229 }
+    },
+    {
+      "id": "ask-describe",
+      "act": "2 Ask",
+      "spoken": "Describe the video you want",
+      "picture": "Punch-in on composer prompt (already typed)",
+      "nestFrames": { "start": 242, "end": 292 }
+    },
+    {
+      "id": "ask-agent",
+      "act": "2 Ask",
+      "spoken": "Ask your agent to",
+      "picture": "Smash zoom into the code begins",
+      "nestFrames": { "start": 313, "end": 344 }
+    },
+    {
+      "id": "verb-scenes",
+      "act": "3 Verbs",
+      "spoken": "build the scenes",
+      "picture": "Match-cut lands on a simple TitleCard video",
+      "nestFrames": { "start": 346, "end": 376 }
+    },
+    {
+      "id": "verb-graphics",
+      "act": "3 Verbs",
+      "spoken": "create graphics",
+      "picture": "Brand graphics detonate around the card",
+      "nestFrames": { "start": 380, "end": 417 }
+    },
+    {
+      "id": "verb-overlays",
+      "act": "3 Verbs",
+      "spoken": "add overlays",
+      "picture": "Frosted glass panel + Overlay badge",
+      "nestFrames": { "start": 421, "end": 456 }
+    },
+    {
+      "id": "verb-animate",
+      "act": "3 Verbs",
+      "spoken": "animate elements",
+      "picture": "Card goes 3D; spring chips orbit",
+      "nestFrames": { "start": 461, "end": 498 }
+    },
+    {
+      "id": "verb-cut",
+      "act": "3 Verbs",
+      "spoken": "cut footage",
+      "picture": "Hard camera cut / punch-in with smear",
+      "nestFrames": { "start": 503, "end": 531 }
+    },
+    {
+      "id": "verb-timing",
+      "act": "3 Verbs",
+      "spoken": "adjust timing",
+      "picture": "Giant timecode + playhead retime",
+      "nestFrames": { "start": 534, "end": 568 }
+    },
+    {
+      "id": "verb-pass",
+      "act": "3 Verbs",
+      "spoken": "or make another pass",
+      "picture": "Climax fly; all layers alive; studio hold",
+      "nestFrames": { "start": 573, "end": 625 }
+    }
+  ],
+  "sfx": [
+    { "file": "keyboard-type.mp3", "nestFrame": 18, "frames": 120 },
+    { "file": "generate-stream.mp3", "nestFrame": 136, "frames": 60 },
+    { "file": "ui-click.mp3", "nestFrame": 191, "frames": 15 },
+    { "file": "takeover-whoosh.mp3", "nestFrame": 313, "frames": 36 },
+    { "file": "takeover-hit.mp3", "nestFrame": 338, "frames": 16 },
+    { "file": "graphic-draw.mp3", "nestFrame": 380, "frames": 24 },
+    { "file": "overlay-glass.mp3", "nestFrame": 421, "frames": 21 },
+    { "file": "spring-whoosh.mp3", "nestFrame": 461, "frames": 21 },
+    { "file": "cut-snap.mp3", "nestFrame": 503, "frames": 15 },
+    { "file": "timing-tick.mp3", "nestFrame": 534, "frames": 18 },
+    { "file": "pass-whoosh.mp3", "nestFrame": 573, "frames": 36 }
+  ]
+}

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "fade-overlap",
   "title": "Fade Overlap",
   "fps": 30,
@@ -16,29 +16,29 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Red",
-          "visualType": "component",
           "component": "src/scenes/Red.tsx",
           "props": {},
-          "durationInFrames": 30
+          "durationInFrames": 30,
+          "type": "component"
         }
       ]
     },
     {
       "id": "overlay",
       "title": "Overlay",
-      "scenes": [
+      "clips": [
         {
           "id": "02",
           "title": "Blue",
-          "visualType": "component",
           "component": "src/scenes/Blue.tsx",
           "props": {},
           "durationInFrames": 30,
-          "gapBeforeFrames": 20
+          "gapBeforeFrames": 20,
+          "type": "component"
         }
       ]
     }

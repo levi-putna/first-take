@@ -1,11 +1,13 @@
 # Component development requirements
 
-Normative requirements for React modules used as **scene entries** or **shared
+Normative requirements for React modules used as **component clips** or **shared
 visuals** in a First Take video.
 
 These modules are loaded from paths in [`video.json`](./06-video-json-schema.md)
-(`tracks[].scenes[].component`) and rendered once per composition
-frame during preview, still capture, and MP4 render.
+(`tracks[].clips[].component` on clips with `type: "component"`) and rendered
+once per composition frame during preview, still capture, and MP4 render.
+
+A **track** holds **clips**. A clip is a **component** or a **scene**. A **scene** is a nested timeline (tracks of clips) you can step into. Double-click a scene to edit its tracks; double-click a component to isolate it. `src/scenes/*.tsx` is the conventional folder for **component** modules — scenes themselves are JSON.
 
 Related reading:
 
@@ -28,8 +30,8 @@ pixels = f(localFrame, props, videoConfig)
 
 | Input | Source |
 |-------|--------|
-| `localFrame` | `useCurrentFrame()` — relative to the scene / sequence start |
-| `props` | From `video.json` (or live preview overrides) |
+| `localFrame` | `useCurrentFrame()` — relative to the clip / sequence start (including inside a stepped-in nest) |
+| `props` | From `video.json` (cascaded ancestor scene props + leaf props, or live preview overrides) |
 | `videoConfig` | `useVideoConfig()` — `fps`, `width`, `height`, `durationInFrames`, `id` |
 
 Given the same inputs, frame *N* must always produce the same pixels. The
@@ -199,12 +201,13 @@ visual truth.
 
 | Kind | Location | Responsibility |
 |------|----------|----------------|
-| Scene entry | `src/scenes/*.tsx` | Default export referenced by `video.json`; thin props → layout |
-| Shared chrome | `src/components/*.tsx` | Backgrounds, cards, marks reused across scenes |
+| Scene entry (component module) | `src/scenes/*.tsx` | Default export referenced by `tracks[].clips[].component`; thin props → layout |
+| Shared chrome | `src/components/*.tsx` | Backgrounds, cards, marks reused across clips |
 | Lead-in | `src/components/LeadIn.tsx` (convention) | Brand hold during series lead-in |
+| Scene nest | `video.json` only | `type: "scene"` with nested `tracks[]` — not a `.tsx` file |
 
 Continuity comes from **shared components + props**, not from re-describing the
-same UI in every scene.
+same UI in every clip.
 
 ### 5.2 Sequences inside a scene
 
@@ -221,11 +224,12 @@ For multi-beat motion within one `durationInFrames`:
 
 Each child still obeys §3.
 
-### 5.3 Isolate in preview
+### 5.3 Step-in vs isolate in preview
 
-Double-click a timeline clip to render only that scene on a local clock.
-Details prop edits are live overrides when that scene is in focus; committed
-changes auto-save to `video.json`. With nothing in focus, details shows the video.
+Double-click a **scene** clip to step into its nested tracks. Double-click a
+**component** clip to isolate that leaf on a local clock. Details prop edits are
+live overrides when that clip is in focus; committed changes auto-save to
+`video.json`. With nothing in focus, details shows the video.
 Studio layout: [README.md § Preview](../README.md#preview).
 
 ---
@@ -234,9 +238,9 @@ Studio layout: [README.md § Preview](../README.md#preview).
 
 1. Put static media under the project `assets/` tree (or paths you pass to
    `staticFile` / media `src`).
-2. Jingle / bed / narration are `<Audio>` clips inside scenes; pass file paths
-   as props. `validate` scans string props ending in audio extensions.
-3. Scene-local SFX or overlays may use `<Audio>` / `<Img>` / `<Video>` in the
+2. Jingle / bed / narration are `<Audio>` clips inside **component** modules; pass file paths
+   as props. `validate` scans string props ending in audio extensions (after ancestor cascade).
+3. Clip-local SFX or overlays may use `<Audio>` / `<Img>` / `<Video>` in the
    component tree.
 4. Never leave a loading spinner as the final captured frame — use media
    primitives or `delayRender` until ready.
@@ -253,7 +257,8 @@ Components should be testable without a full MP4 encode:
 |-------|-------------|
 | Unit / RTL | Mount under a frame provider; assert text/styles at frames 0, mid, end |
 | Golden still | Project fixtures may capture known frames for pixel diffs |
-| Isolate | Double-click a clip; scrub with current props |
+| Isolate | Double-click a component clip; scrub with current props |
+| Step-in | Double-click a scene nest; edit inner tracks |
 
 Avoid assertions that depend on wall-clock timing.
 
@@ -271,7 +276,7 @@ Authors and agents should confirm before shipping a scene module:
 - [ ] Multi-format layout uses `width` / `height` from `useVideoConfig()`
 - [ ] Media uses `first-take/media` where capture readiness matters
 - [ ] No hard dependency on global scene index or sibling scenes
-- [ ] Works when isolated from the timeline with the scene’s props
+- [ ] Works when isolated from the timeline with the clip’s props
 - [ ] Documented with a short JSDoc on the component
 
 ---

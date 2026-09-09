@@ -1,5 +1,6 @@
 export {
   TransitionSeries,
+  computeClipPlacements,
   computeScenePlacements,
   type ComponentMap,
 } from "./TransitionSeries.js";

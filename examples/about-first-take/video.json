@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "about-first-take",
   "title": "About First Take",
   "fps": 30,
@@ -16,93 +16,1191 @@
     {
       "id": "background",
       "title": "Background",
-      "description": "Solid plum canvas under the splash logo and the rest of the cut.",
-      "scenes": [
+      "description": "Brand field under the rest of the cut. Welcome paints its own.",
+      "clips": [
         {
           "id": "bg",
           "title": "Brand field",
-          "visualType": "component",
+          "type": "component",
           "component": "src/components/BrandBackground.tsx",
-          "durationInFrames": 5301
+          "durationInFrames": 5519
         }
       ]
     },
     {
       "id": "visual",
       "title": "Graphics",
-      "description": "Component scenes. Starts after the splash lockup.",
-      "scenes": [
+      "description": "Welcome nest, then component scenes.",
+      "clips": [
+        {
+          "id": "welcome",
+          "title": "Welcome",
+          "type": "scene",
+          "durationInFrames": 209,
+          "props": {
+            "label": "First Take",
+            "volumePercent": 70
+          },
+          "tracks": [
+            {
+              "id": "welcome-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "welcome-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 209
+                }
+              ]
+            },
+            {
+              "id": "welcome-logo",
+              "title": "Logo",
+              "clips": [
+                {
+                  "id": "welcome-lockup",
+                  "title": "Lockup",
+                  "type": "component",
+                  "component": "src/scenes/00-SplashLogo.tsx",
+                  "durationInFrames": 209
+                }
+              ]
+            },
+            {
+              "id": "welcome-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "sfx-play",
+                  "title": "Play hit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/card-flip.wav"
+                  },
+                  "durationInFrames": 13,
+                  "gapBeforeFrames": 30
+                },
+                {
+                  "id": "woosh-play",
+                  "title": "Play woosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/woosh.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 14,
+                  "gapBeforeFrames": 1
+                },
+                {
+                  "id": "woosh-play-2",
+                  "title": "Play woosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "durationInFrames": 14,
+                  "props": {
+                    "src": "assets/audio/sfx/woosh.mp3",
+                    "volumePercent": 60
+                  },
+                  "gapBeforeFrames": 1
+                }
+              ]
+            },
+            {
+              "id": "welcome-woosh",
+              "title": "Woosh",
+              "clips": [
+                {
+                  "id": "woosh-pause",
+                  "title": "Pause woosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/woosh.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 35
+                },
+                {
+                  "id": "sfx-pause",
+                  "title": "Pause hit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/card-flip.wav"
+                  },
+                  "durationInFrames": 14,
+                  "gapBeforeFrames": 1
+                },
+                {
+                  "id": "sfx-pause-2",
+                  "title": "Pause hit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "durationInFrames": 14,
+                  "props": {
+                    "src": "assets/audio/sfx/card-flip.wav"
+                  }
+                },
+                {
+                  "id": "woosh-click",
+                  "title": "Click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/click.mp3"
+                  },
+                  "durationInFrames": 32,
+                  "gapBeforeFrames": 25
+                },
+                {
+                  "id": "woosh-click-2",
+                  "title": "Click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "durationInFrames": 32,
+                  "props": {
+                    "src": "assets/audio/sfx/click.mp3"
+                  },
+                  "gapBeforeFrames": 9
+                },
+                {
+                  "id": "woosh-click-2-2",
+                  "title": "Click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "durationInFrames": 32,
+                  "props": {
+                    "src": "assets/audio/sfx/click.mp3"
+                  },
+                  "gapBeforeFrames": 9
+                }
+              ]
+            }
+          ]
+        },
         {
           "id": "01",
           "title": "Hook",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/01-Hook.tsx",
           "props": {
             "eyebrow": "Finished clip",
             "headline": "Most AI video tools give you a finished clip.",
             "support": "First Take works differently.",
+            "showPromptDemo": true,
+            "prompt": "A boy standing out in the grass. He reaches up and plucks the moon out of the sky",
+            "clipSrc": "assets/clips/bad hands.mp4",
+            "badgeLeft": 70,
+            "badgeTop": 22,
             "audioStartSeconds": 0,
             "audioEndSeconds": 11.645
           },
-          "durationInFrames": 374,
-          "gapBeforeFrames": 239
+          "durationInFrames": 374
         },
         {
           "id": "02",
           "title": "What it is",
-          "visualType": "component",
-          "component": "src/scenes/01-Hook.tsx",
+          "type": "scene",
+          "durationInFrames": 625,
           "props": {
-            "eyebrow": "Code-based",
-            "headline": "A code-based video editor.",
-            "support": "Designed so your coding agent can create and edit alongside you.",
-            "audioStartSeconds": 12.458,
-            "audioEndSeconds": 33.007
+            "headline": "First Take",
+            "supportDraft": "Code-based video",
+            "support": "A code-based video editor",
+            "prompt": "A title card scene for the video. Headline First Take.",
+            "fileName": "TitleCard.tsx",
+            "worksWithLabel": "Works with your existing agents",
+            "promptStartFrame": 18,
+            "generateStartFrame": 136,
+            "tweakStartFrame": 191,
+            "takeoverStartFrame": 313,
+            "takeoverDurationFrames": 47,
+            "smashScale": 2.6,
+            "bloomPeak": 0.85,
+            "previewInFrame": 338,
+            "act3StartFrame": 380,
+            "cameraTiltDeg": 0,
+            "cameraZoom": 1,
+            "volumePercent": 55
           },
-          "durationInFrames": 625
+          "tracks": [
+            {
+              "id": "what-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "what-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 625
+                }
+              ]
+            },
+            {
+              "id": "what-editor",
+              "title": "Editor",
+              "clips": [
+                {
+                  "id": "what-ide",
+                  "title": "IDE",
+                  "type": "component",
+                  "component": "src/scenes/02-IdeEditor.tsx",
+                  "durationInFrames": 360
+                }
+              ]
+            },
+            {
+              "id": "what-takeover",
+              "title": "Takeover",
+              "clips": [
+                {
+                  "id": "what-smash",
+                  "title": "Code smash",
+                  "type": "component",
+                  "component": "src/scenes/02-Takeover.tsx",
+                  "durationInFrames": 47,
+                  "gapBeforeFrames": 313
+                }
+              ]
+            },
+            {
+              "id": "what-preview",
+              "title": "Preview",
+              "clips": [
+                {
+                  "id": "what-card",
+                  "title": "Title card",
+                  "type": "component",
+                  "component": "src/scenes/02-TitlePreview.tsx",
+                  "durationInFrames": 287,
+                  "gapBeforeFrames": 338
+                }
+              ]
+            },
+            {
+              "id": "what-graphics",
+              "title": "Graphics",
+              "clips": [
+                {
+                  "id": "what-graphics-shot",
+                  "title": "Create graphics",
+                  "type": "component",
+                  "component": "src/scenes/02-Graphics.tsx",
+                  "durationInFrames": 245,
+                  "gapBeforeFrames": 380
+                }
+              ]
+            },
+            {
+              "id": "what-overlays",
+              "title": "Overlays",
+              "clips": [
+                {
+                  "id": "what-overlays-shot",
+                  "title": "Add overlays",
+                  "type": "component",
+                  "component": "src/scenes/02-Overlays.tsx",
+                  "durationInFrames": 204,
+                  "gapBeforeFrames": 421
+                }
+              ]
+            },
+            {
+              "id": "what-animate",
+              "title": "Animate",
+              "clips": [
+                {
+                  "id": "what-animate-shot",
+                  "title": "Animate elements",
+                  "type": "component",
+                  "component": "src/scenes/02-Animate.tsx",
+                  "durationInFrames": 164,
+                  "gapBeforeFrames": 461
+                }
+              ]
+            },
+            {
+              "id": "what-cut",
+              "title": "Cut",
+              "clips": [
+                {
+                  "id": "what-cut-shot",
+                  "title": "Cut footage",
+                  "type": "component",
+                  "component": "src/scenes/02-Cut.tsx",
+                  "durationInFrames": 31,
+                  "gapBeforeFrames": 503
+                }
+              ]
+            },
+            {
+              "id": "what-timing",
+              "title": "Timing",
+              "clips": [
+                {
+                  "id": "what-timing-shot",
+                  "title": "Adjust timing",
+                  "type": "component",
+                  "component": "src/scenes/02-Timing.tsx",
+                  "durationInFrames": 39,
+                  "gapBeforeFrames": 534
+                }
+              ]
+            },
+            {
+              "id": "what-pass",
+              "title": "Pass",
+              "clips": [
+                {
+                  "id": "what-pass-shot",
+                  "title": "Another pass",
+                  "type": "component",
+                  "component": "src/scenes/02-Pass.tsx",
+                  "durationInFrames": 52,
+                  "gapBeforeFrames": 573
+                }
+              ]
+            },
+            {
+              "id": "what-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "sfx-keyboard",
+                  "title": "Keyboard prompt",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/keyboard-type.mp3",
+                    "volumePercent": 32,
+                    "loop": true
+                  },
+                  "durationInFrames": 106,
+                  "gapBeforeFrames": 18
+                },
+                {
+                  "id": "sfx-click",
+                  "title": "UI click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 67
+                },
+                {
+                  "id": "sfx-takeover-whoosh",
+                  "title": "Takeover whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-whoosh.mp3",
+                    "volumePercent": 65
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 107
+                },
+                {
+                  "id": "sfx-graphic",
+                  "title": "Graphic draw",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/graphic-draw.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 24,
+                  "gapBeforeFrames": 31
+                },
+                {
+                  "id": "sfx-overlay",
+                  "title": "Overlay glass",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/overlay-glass.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 17
+                },
+                {
+                  "id": "sfx-spring",
+                  "title": "Spring whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/spring-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 19
+                },
+                {
+                  "id": "sfx-cut",
+                  "title": "Cut snap",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/cut-snap.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 21
+                },
+                {
+                  "id": "sfx-timing",
+                  "title": "Timing tick",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/timing-tick.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 18,
+                  "gapBeforeFrames": 16
+                },
+                {
+                  "id": "sfx-pass",
+                  "title": "Pass whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/pass-whoosh.mp3",
+                    "volumePercent": 70
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 21
+                }
+              ]
+            },
+            {
+              "id": "what-sfx-overlap",
+              "title": "SFX overlap",
+              "clips": [
+                {
+                  "id": "sfx-generate",
+                  "title": "Generate stream",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/generate-stream.mp3",
+                    "volumePercent": 40,
+                    "loop": true
+                  },
+                  "durationInFrames": 55,
+                  "gapBeforeFrames": 136
+                },
+                {
+                  "id": "sfx-keyboard-tweak",
+                  "title": "Keyboard tweak",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/keyboard-type.mp3",
+                    "volumePercent": 32,
+                    "loop": true
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 8
+                },
+                {
+                  "id": "sfx-takeover-hit",
+                  "title": "Takeover hit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-hit.mp3",
+                    "volumePercent": 65
+                  },
+                  "durationInFrames": 16,
+                  "gapBeforeFrames": 103
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "03",
           "title": "The project",
-          "visualType": "component",
-          "component": "src/scenes/02-Concept.tsx",
+          "type": "scene",
+          "durationInFrames": 753,
           "props": {
-            "headline": "The video is the project.",
-            "audioStartSeconds": 33.286,
-            "audioEndSeconds": 57.423
+            "headline": "First Take",
+            "support": "A code-based video editor",
+            "supportEdited": "Editable. Like your app.",
+            "fileName": "TitleCard.tsx",
+            "editStartFrame": 554,
+            "previewStartFrame": 598,
+            "previewInFrame": 598,
+            "exportStartFrame": 675,
+            "smashScale": 2.4,
+            "volumePercent": 55
           },
-          "durationInFrames": 753
+          "tracks": [
+            {
+              "id": "project-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "project-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 753
+                }
+              ]
+            },
+            {
+              "id": "project-editor",
+              "title": "Editor",
+              "clips": [
+                {
+                  "id": "project-ide",
+                  "title": "IDE project",
+                  "type": "component",
+                  "component": "src/scenes/03-IdeProject.tsx",
+                  "durationInFrames": 612
+                }
+              ]
+            },
+            {
+              "id": "project-preview",
+              "title": "Preview",
+              "clips": [
+                {
+                  "id": "project-studio",
+                  "title": "Preview studio",
+                  "type": "component",
+                  "component": "src/scenes/03-PreviewStudio.tsx",
+                  "durationInFrames": 96,
+                  "gapBeforeFrames": 598
+                }
+              ]
+            },
+            {
+              "id": "project-export",
+              "title": "Export",
+              "clips": [
+                {
+                  "id": "project-mp4",
+                  "title": "Export MP4",
+                  "type": "component",
+                  "component": "src/scenes/03-Export.tsx",
+                  "props": {
+                    "fileName": "about-first-take.mp4",
+                    "completeFrame": 55
+                  },
+                  "durationInFrames": 78,
+                  "gapBeforeFrames": 675
+                }
+              ]
+            },
+            {
+              "id": "project-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "project-sfx-hit",
+                  "title": "IDE in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-hit.mp3",
+                    "volumePercent": 45
+                  },
+                  "durationInFrames": 16
+                },
+                {
+                  "id": "project-sfx-tab-tsx",
+                  "title": "Tab TSX",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 47
+                },
+                {
+                  "id": "project-sfx-tab-json",
+                  "title": "Tab JSON",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 46
+                },
+                {
+                  "id": "project-sfx-assets",
+                  "title": "Assets",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 50
+                },
+                {
+                  "id": "project-sfx-type",
+                  "title": "Edit typing",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/keyboard-type.mp3",
+                    "volumePercent": 30,
+                    "loop": true
+                  },
+                  "durationInFrames": 32,
+                  "gapBeforeFrames": 358
+                },
+                {
+                  "id": "project-sfx-whoosh",
+                  "title": "Preview whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-whoosh.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 1
+                }
+              ]
+            },
+            {
+              "id": "project-sfx-overlap",
+              "title": "SFX overlap",
+              "clips": [
+                {
+                  "id": "project-sfx-preview-hit",
+                  "title": "Preview hit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-hit.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 16,
+                  "gapBeforeFrames": 602
+                },
+                {
+                  "id": "project-sfx-export-start",
+                  "title": "Export start",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/timing-tick.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 18,
+                  "gapBeforeFrames": 57
+                },
+                {
+                  "id": "project-sfx-export-done",
+                  "title": "Export done",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/export-complete.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 22,
+                  "gapBeforeFrames": 37
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "04",
           "title": "In the repo",
-          "visualType": "component",
-          "component": "src/scenes/03-Loop.tsx",
+          "type": "scene",
+          "durationInFrames": 809,
           "props": {
-            "headline": "Same project. Landscape, portrait or square.",
-            "audioStartSeconds": 58.375,
-            "audioEndSeconds": 83.765
+            "headline": "Nested scenes",
+            "support": "Double-click to step in",
+            "featureLabel": "TitleCard",
+            "featureLabelUpdated": "Welcome",
+            "morphStartFrame": 480,
+            "volumePercent": 55
           },
-          "durationInFrames": 783
+          "tracks": [
+            {
+              "id": "repo-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "repo-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 809
+                }
+              ]
+            },
+            {
+              "id": "repo-editor",
+              "title": "Repo",
+              "clips": [
+                {
+                  "id": "repo-tree",
+                  "title": "Product monorepo",
+                  "type": "component",
+                  "component": "src/scenes/04-RepoTree.tsx",
+                  "durationInFrames": 480
+                }
+              ]
+            },
+            {
+              "id": "repo-mini",
+              "title": "Mini",
+              "clips": [
+                {
+                  "id": "repo-mini-scene",
+                  "title": "Nest explainer",
+                  "type": "scene",
+                  "durationInFrames": 480,
+                  "props": {
+                    "label": "NestExplainer"
+                  },
+                  "tracks": [
+                    {
+                      "id": "mini-lockup",
+                      "title": "Lockup",
+                      "clips": [
+                        {
+                          "id": "mini-face",
+                          "title": "Mini video",
+                          "type": "component",
+                          "component": "src/scenes/04-MiniLockup.tsx",
+                          "durationInFrames": 480
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "repo-wipe",
+              "title": "Wipe",
+              "clips": [
+                {
+                  "id": "repo-launch-wipe",
+                  "title": "Launch iris",
+                  "type": "component",
+                  "component": "src/scenes/04-Wipe.tsx",
+                  "props": {
+                    "pauseMs": 200
+                  },
+                  "durationInFrames": 90,
+                  "gapBeforeFrames": 120
+                }
+              ]
+            },
+            {
+              "id": "repo-commit",
+              "title": "Commit",
+              "clips": [
+                {
+                  "id": "repo-commit-toast",
+                  "title": "Commit toast",
+                  "type": "component",
+                  "component": "src/scenes/04-Commit.tsx",
+                  "props": {
+                    "message": "Update nest + explainer"
+                  },
+                  "durationInFrames": 78,
+                  "gapBeforeFrames": 387
+                }
+              ]
+            },
+            {
+              "id": "repo-morph",
+              "title": "Morph",
+              "clips": [
+                {
+                  "id": "repo-format-morph",
+                  "title": "Format morph",
+                  "type": "component",
+                  "component": "src/scenes/04-FormatMorph.tsx",
+                  "durationInFrames": 329,
+                  "gapBeforeFrames": 480
+                }
+              ]
+            },
+            {
+              "id": "repo-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "repo-sfx-in",
+                  "title": "IDE in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-hit.mp3",
+                    "volumePercent": 45
+                  },
+                  "durationInFrames": 16
+                },
+                {
+                  "id": "repo-sfx-folder",
+                  "title": "Folder focus",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 20
+                },
+                {
+                  "id": "repo-sfx-wipe",
+                  "title": "Wipe snap",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/cut-snap.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 69
+                },
+                {
+                  "id": "repo-sfx-ui",
+                  "title": "UI restyle",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/overlay-glass.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 143
+                },
+                {
+                  "id": "repo-sfx-commit",
+                  "title": "Commit",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/export-complete.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 22,
+                  "gapBeforeFrames": 88
+                }
+              ]
+            },
+            {
+              "id": "repo-sfx-overlap",
+              "title": "SFX overlap",
+              "clips": [
+                {
+                  "id": "repo-sfx-wipe-whoosh",
+                  "title": "Wipe whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 120
+                },
+                {
+                  "id": "repo-sfx-morph-in",
+                  "title": "Morph in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/pass-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 324
+                },
+                {
+                  "id": "repo-sfx-landscape",
+                  "title": "Landscape",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 97
+                },
+                {
+                  "id": "repo-sfx-portrait",
+                  "title": "Portrait",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 12
+                },
+                {
+                  "id": "repo-sfx-square",
+                  "title": "Square",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 18
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "05",
           "title": "Real media",
-          "visualType": "component",
-          "component": "src/scenes/01-Hook.tsx",
+          "type": "scene",
+          "durationInFrames": 857,
           "props": {
-            "eyebrow": "Real media",
-            "headline": "Drop in video, audio and images.",
-            "support": "Cut them. Trim them. Position them anywhere.",
-            "audioStartSeconds": 84.462,
-            "audioEndSeconds": 108.913
+            "src": "assets/video/talking_head.mp4",
+            "volumePercent": 100,
+            "trimObjectYPercent": 42,
+            "trimObjectYPercent": 42,
+            "assetsAtSeconds": 3.61,
+            "cutAtSeconds": 6.52,
+            "trimAtSeconds": 7.42,
+            "positionAtSeconds": 8.55,
+            "pipAtSeconds": 10.45,
+            "previewAtSeconds": 12.21,
+            "stillAtSeconds": 14.5,
+            "uiAtSeconds": 16.31,
+            "musicAtSeconds": 19.06,
+            "agentAtSeconds": 20.62
           },
-          "durationInFrames": 743
+          "tracks": [
+            {
+              "id": "media-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "media-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-preview",
+              "title": "Preview",
+              "clips": [
+                {
+                  "id": "media-studio",
+                  "title": "Preview canvas",
+                  "type": "component",
+                  "component": "src/scenes/05-PreviewEdit.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-assets",
+              "title": "Assets",
+              "clips": [
+                {
+                  "id": "media-chips",
+                  "title": "Asset types",
+                  "type": "component",
+                  "component": "src/scenes/05-AssetChips.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-features",
+              "title": "Features",
+              "clips": [
+                {
+                  "id": "media-points",
+                  "title": "Preview points",
+                  "type": "component",
+                  "component": "src/scenes/05-FeatureList.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-cursor",
+              "title": "Mouse",
+              "clips": [
+                {
+                  "id": "media-pointer",
+                  "title": "Editor pointer",
+                  "type": "component",
+                  "component": "src/scenes/05-MediaCursor.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-head",
+              "title": "Talking head",
+              "clips": [
+                {
+                  "id": "media-footage",
+                  "title": "Take",
+                  "type": "component",
+                  "component": "src/scenes/05-TalkingHead.tsx",
+                  "durationInFrames": 857
+                }
+              ]
+            },
+            {
+              "id": "media-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "media-sfx-assets",
+                  "title": "Assets in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/overlay-glass.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 108
+                },
+                {
+                  "id": "media-sfx-audio-chip",
+                  "title": "Audio chip",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 18
+                },
+                {
+                  "id": "media-sfx-image-chip",
+                  "title": "Image chip",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 6
+                },
+                {
+                  "id": "media-sfx-cut",
+                  "title": "Cut",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/cut-snap.mp3",
+                    "volumePercent": 60
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 13
+                },
+                {
+                  "id": "media-sfx-trim",
+                  "title": "Trim whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 12
+                },
+                {
+                  "id": "media-sfx-pip",
+                  "title": "PIP whoosh",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/spring-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 36,
+                  "gapBeforeFrames": 55
+                },
+                {
+                  "id": "media-sfx-preview",
+                  "title": "Preview in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/overlay-glass.mp3",
+                    "volumePercent": 45
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 16
+                }
+              ]
+            },
+            {
+              "id": "media-sfx-overlap",
+              "title": "SFX overlap",
+              "clips": [
+                {
+                  "id": "media-sfx-click-a",
+                  "title": "Preview click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 376
+                },
+                {
+                  "id": "media-sfx-click-b",
+                  "title": "Still click",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 44
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "06",
           "title": "Direct the pass",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/01-Hook.tsx",
           "props": {
             "eyebrow": "You direct",
@@ -116,7 +1214,7 @@
         {
           "id": "08",
           "title": "Land",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/07-Land.tsx",
           "props": {
             "headline": "You stay the director.",
@@ -125,123 +1223,132 @@
             "audioStartSeconds": 159.164,
             "audioEndSeconds": 168.576
           },
-          "durationInFrames": 286,
+          "durationInFrames": 346,
           "gapBeforeFrames": 779
-        }
-      ]
-    },
-    {
-      "id": "splash-logo",
-      "title": "Logo",
-      "description": "Animated First Take mark on a transparent track over the brand field.",
-      "scenes": [
-        {
-          "id": "splash",
-          "title": "Splash lockup",
-          "visualType": "component",
-          "component": "src/scenes/00-SplashLogo.tsx",
-          "props": {
-            "label": "First Take"
-          },
-          "durationInFrames": 239
-        }
-      ]
-    },
-    {
-      "id": "sfx",
-      "title": "SFX",
-      "description": "Card-flip hits when the splash record button flips to play, pause, then empty.",
-      "scenes": [
-        {
-          "id": "sfx-play",
-          "title": "Play hit",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/card-flip.wav",
-            "volumePercent": 70
-          },
-          "durationInFrames": 33,
-          "gapBeforeFrames": 92
         },
         {
-          "id": "sfx-pause",
-          "title": "Pause hit",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
+          "id": "09",
+          "title": "Try First Take",
+          "type": "scene",
+          "durationInFrames": 288,
           "props": {
-            "src": "assets/audio/sfx/card-flip.wav",
-            "volumePercent": 70
-          },
-          "durationInFrames": 33,
-          "gapBeforeFrames": 7
-        },
-        {
-          "id": "sfx-empty",
-          "title": "Empty hit",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/card-flip.wav",
-            "volumePercent": 70
-          },
-          "durationInFrames": 33,
-          "gapBeforeFrames": 37
-        }
-      ]
-    },
-    {
-      "id": "woosh",
-      "title": "Woosh",
-      "description": "Woosh and click hits on the splash lockup. Drag to time against the mark.",
-      "scenes": [
-        {
-          "id": "woosh-click",
-          "title": "Click",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/click.mp3",
-            "volumePercent": 70
-          },
-          "durationInFrames": 32,
-          "gapBeforeFrames": 60
-        },
-        {
-          "id": "woosh-play",
-          "title": "Play woosh",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/woosh.mp3",
+            "cta": "Try First Take",
+            "command": "npx first-take create my-video",
+            "label": "First Take",
             "volumePercent": 60
           },
-          "durationInFrames": 40,
-          "gapBeforeFrames": 0
-        },
-        {
-          "id": "woosh-pause",
-          "title": "Pause woosh",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/woosh.mp3",
-            "volumePercent": 60
-          },
-          "durationInFrames": 60,
-          "gapBeforeFrames": 0
-        },
-        {
-          "id": "woosh-empty",
-          "title": "Empty woosh",
-          "visualType": "component",
-          "component": "src/scenes/SplashSfx.tsx",
-          "props": {
-            "src": "assets/audio/sfx/woosh.mp3",
-            "volumePercent": 60
-          },
-          "durationInFrames": 60,
-          "gapBeforeFrames": 10
+          "tracks": [
+            {
+              "id": "outro-bg",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "outro-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/components/BrandBackground.tsx",
+                  "durationInFrames": 288
+                }
+              ]
+            },
+            {
+              "id": "outro-visual",
+              "title": "Visual",
+              "clips": [
+                {
+                  "id": "outro-lockup",
+                  "title": "Logo and CTA",
+                  "type": "component",
+                  "component": "src/scenes/08-Outro.tsx",
+                  "durationInFrames": 288
+                }
+              ]
+            },
+            {
+              "id": "outro-sfx",
+              "title": "SFX",
+              "clips": [
+                {
+                  "id": "outro-sfx-fly",
+                  "title": "Logo fly-in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-whoosh.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 36
+                },
+                {
+                  "id": "outro-sfx-console",
+                  "title": "Console in",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/overlay-glass.mp3",
+                    "volumePercent": 45
+                  },
+                  "durationInFrames": 21,
+                  "gapBeforeFrames": 138
+                }
+              ]
+            },
+            {
+              "id": "outro-sfx-overlap",
+              "title": "SFX overlap",
+              "clips": [
+                {
+                  "id": "outro-sfx-dot",
+                  "title": "Dot land",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/takeover-hit.mp3",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 16,
+                  "gapBeforeFrames": 17
+                },
+                {
+                  "id": "outro-sfx-play",
+                  "title": "Play blip",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/ui-click.mp3",
+                    "volumePercent": 55
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 56
+                },
+                {
+                  "id": "outro-sfx-record",
+                  "title": "Record blip",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/card-flip.wav",
+                    "volumePercent": 50
+                  },
+                  "durationInFrames": 14,
+                  "gapBeforeFrames": 55
+                },
+                {
+                  "id": "outro-sfx-type",
+                  "title": "Terminal typing",
+                  "type": "component",
+                  "component": "src/scenes/SplashSfx.tsx",
+                  "props": {
+                    "src": "assets/audio/sfx/keyboard-type.mp3",
+                    "volumePercent": 30,
+                    "loop": true
+                  },
+                  "durationInFrames": 66,
+                  "gapBeforeFrames": 13
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -249,18 +1356,18 @@
       "id": "screen",
       "title": "Screen",
       "description": "Preview studio capture. Replace assets/clips/screen.mp4.",
-      "scenes": [
+      "clips": [
         {
           "id": "screen-clip",
           "title": "Studio screen",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/04-Screen.tsx",
           "props": {
             "src": "assets/clips/screen.mp4",
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4236
+          "gapBeforeFrames": 4346
         }
       ]
     },
@@ -268,18 +1375,18 @@
       "id": "presenter",
       "title": "Presenter",
       "description": "Talking-head PIP. Replace assets/clips/presenter.mp4. Muted under VO.",
-      "scenes": [
+      "clips": [
         {
           "id": "presenter-clip",
           "title": "Talking head",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/05-Presenter.tsx",
           "props": {
             "src": "assets/clips/presenter.mp4",
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4236
+          "gapBeforeFrames": 4346
         }
       ]
     },
@@ -287,39 +1394,81 @@
       "id": "cursor-keys",
       "title": "Mouse and keyboard",
       "description": "Cursor and key overlay. Replace assets/clips/cursor-keys.mp4. Record on black.",
-      "scenes": [
+      "clips": [
         {
           "id": "cursor-clip",
           "title": "Cursor and keys",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/06-CursorKeys.tsx",
           "props": {
             "src": "assets/clips/cursor-keys.mp4",
             "startFrom": 0
           },
           "durationInFrames": 779,
-          "gapBeforeFrames": 4236
+          "gapBeforeFrames": 4346
         }
       ]
     },
     {
-      "id": "audio",
-      "title": "Audio",
-      "description": "Looping music bed plus ElevenLabs narration after the splash.",
-      "scenes": [
+      "id": "music",
+      "title": "Music",
+      "description": "Looping base bed. Duck under VO after voStartFrame.",
+      "clips": [
         {
-          "id": "mix",
-          "title": "Mix",
-          "visualType": "component",
+          "id": "base",
+          "title": "Base",
+          "type": "component",
           "component": "src/scenes/Mix.tsx",
           "props": {
             "bed": "assets/audio/music/base.mp3",
-            "narration": "assets/audio/narration.mp3",
-            "voStartFrame": 239,
-            "bedVolumePercent": 12,
-            "bedVolumeUnderVoPercent": 8
+            "voStartFrame": 69,
+            "bedVolumePercent": 25,
+            "bedVolumeUnderVoPercent": 11
           },
-          "durationInFrames": 5301
+          "durationInFrames": 5759
+        }
+      ]
+    },
+    {
+      "id": "narration",
+      "title": "Narration",
+      "description": "Welcome line on the splash, then the body voice-over.",
+      "clips": [
+        {
+          "id": "vo-welcome",
+          "title": "Welcome",
+          "type": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/welcome.mp3",
+            "volumePercent": 100
+          },
+          "durationInFrames": 55,
+          "gapBeforeFrames": 191
+        },
+        {
+          "id": "vo",
+          "title": "Voice-over",
+          "type": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/narration.mp3",
+            "volumePercent": 100
+          },
+          "durationInFrames": 2513,
+          "gapBeforeFrames": 11
+        },
+        {
+          "id": "vo-direct",
+          "title": "Voice-over (after media)",
+          "type": "component",
+          "component": "src/scenes/SplashSfx.tsx",
+          "props": {
+            "src": "assets/audio/narration-direct.mp3",
+            "volumePercent": 100
+          },
+          "durationInFrames": 1780,
+          "gapBeforeFrames": 857
         }
       ]
     }

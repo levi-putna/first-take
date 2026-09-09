@@ -1,0 +1,81 @@
+{
+  "scene": "04 In the repo",
+  "source": "examples/about-first-take/audio/alignment.json",
+  "fps": 30,
+  "nest": {
+    "durationInFrames": 783,
+    "parentStartFrame": 1961,
+    "parentEndFrame": 2744,
+    "narrationStartSeconds": 58.375,
+    "narrationEndSeconds": 83.765,
+    "nextSceneNarrationStartSeconds": 84.462,
+    "approach": "unused-engine-nest-mini-wipe-morph",
+    "morphStartFrame": 480
+  },
+  "pauses": [
+    {
+      "after": "commit",
+      "nestSeconds": { "start": 73.723, "end": 74.21 },
+      "nestFrames": { "start": 460, "end": 475 },
+      "note": "0.4s break before And because the composition is code"
+    }
+  ],
+  "phrases": [
+    {
+      "id": "explainer",
+      "act": "1 Repo",
+      "spoken": "Build an explainer video alongside the feature it documents.",
+      "picture": "Product monorepo IDE. app/checkout and video/ both lit. Mini-video plays beside checkout UI.",
+      "nestFrames": { "start": 0, "end": 111 }
+    },
+    {
+      "id": "launch",
+      "act": "1 Repo",
+      "spoken": "Create launch content in the same repo as your product.",
+      "picture": "Circle wipe into launch copy on the same mini-video. Parent props cascade.",
+      "nestFrames": { "start": 136, "end": 249 }
+    },
+    {
+      "id": "ui-change",
+      "act": "1 Repo",
+      "spoken": "Update a screen recording when the UI changes.",
+      "picture": "Checkout button restyles. Mini-video product region updates to match.",
+      "nestFrames": { "start": 278, "end": 366 }
+    },
+    {
+      "id": "commit",
+      "act": "1 Repo",
+      "spoken": "Commit the video with the code that changed it.",
+      "picture": "Glass commit toast. app/checkout.tsx and video/ both highlight.",
+      "nestFrames": { "start": 387, "end": 460 }
+    },
+    {
+      "id": "formats-setup",
+      "act": "2 Formats",
+      "spoken": "And because the composition is code, the same project can publish to",
+      "picture": "Repo chrome recedes. Mini-video fills as a morphing viewport. Format switcher appears.",
+      "nestFrames": { "start": 475, "end": 612 }
+    },
+    {
+      "id": "landscape",
+      "act": "2 Formats",
+      "spoken": "landscape",
+      "picture": "16:9 stage, row layout (product | type). Switcher on Monitor.",
+      "nestFrames": { "start": 613, "end": 634 }
+    },
+    {
+      "id": "portrait",
+      "act": "2 Formats",
+      "spoken": "portrait",
+      "picture": "9:16 phone chrome. Layout stacks type then product then CTA.",
+      "nestFrames": { "start": 640, "end": 655 }
+    },
+    {
+      "id": "square",
+      "act": "2 Formats",
+      "spoken": "square without rebuilding the video from scratch.",
+      "picture": "1:1 tighter centred stack. Hold into beat 5.",
+      "nestFrames": { "start": 673, "end": 762 }
+    }
+  ]
+}

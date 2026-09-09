@@ -1,4 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const memoryStorage = new Map<string, string>();
+
+/**
+ * jsdom/Node 22 can leave window.localStorage undefined; stub a Map-backed store.
+ */
+function installMemoryLocalStorage(): void {
+  memoryStorage.clear();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => memoryStorage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memoryStorage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memoryStorage.delete(key);
+      },
+    },
+  });
+}
+
+beforeEach(() => {
+  installMemoryLocalStorage();
+});
 import {
   clampLabelColumnWidth,
   LABEL_COLUMN_DEFAULT_WIDTH,

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "motion-lab",
   "title": "Motion Lab",
   "fps": 30,
@@ -16,88 +16,88 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Typewriter",
-          "visualType": "component",
           "component": "src/scenes/01-Typewriter.tsx",
           "props": {
             "line1": "Motion should be frame-driven.",
             "line2": "Never wall-clock CSS animation."
           },
-          "durationInFrames": 120
+          "durationInFrames": 120,
+          "type": "component"
         },
         {
           "id": "03",
           "title": "Pulse circle",
-          "visualType": "component",
           "component": "src/scenes/03-PulseCircle.tsx",
           "props": {},
           "durationInFrames": 90,
-          "gapBeforeFrames": 96
+          "gapBeforeFrames": 96,
+          "type": "component"
         },
         {
           "id": "05",
           "title": "Stagger list",
-          "visualType": "component",
           "component": "src/scenes/05-StaggerList.tsx",
           "props": {},
           "durationInFrames": 105,
-          "gapBeforeFrames": 66
+          "gapBeforeFrames": 66,
+          "type": "component"
         },
         {
           "id": "07",
           "title": "Progress fill",
-          "visualType": "component",
           "component": "src/scenes/07-ProgressFill.tsx",
           "props": {},
           "durationInFrames": 90,
-          "gapBeforeFrames": 66
+          "gapBeforeFrames": 66,
+          "type": "component"
         }
       ]
     },
     {
       "id": "overlay",
       "title": "Overlay",
-      "scenes": [
+      "clips": [
         {
           "id": "02",
           "title": "Floating boxes",
-          "visualType": "component",
           "component": "src/scenes/02-FloatingBoxes.tsx",
           "props": {},
           "durationInFrames": 120,
-          "gapBeforeFrames": 108
+          "gapBeforeFrames": 108,
+          "type": "component"
         },
         {
           "id": "04",
           "title": "Slide and fade",
-          "visualType": "component",
           "component": "src/scenes/04-SlideFade.tsx",
           "props": {
             "headline": "Slide in from the left"
           },
           "durationInFrames": 90,
-          "gapBeforeFrames": 66
+          "gapBeforeFrames": 66,
+          "type": "component"
         },
         {
           "id": "06",
           "title": "Spring bounce",
-          "visualType": "component",
           "component": "src/scenes/06-SpringBounce.tsx",
           "props": {},
           "durationInFrames": 90,
-          "gapBeforeFrames": 81
+          "gapBeforeFrames": 81,
+          "type": "component"
         },
         {
           "id": "08",
           "title": "Rotate and counter",
-          "visualType": "component",
           "component": "src/scenes/08-RotateCounter.tsx",
           "props": {},
           "durationInFrames": 90,
-          "gapBeforeFrames": 66
+          "gapBeforeFrames": 66,
+          "type": "component"
         }
       ]
     }

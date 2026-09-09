@@ -26,6 +26,8 @@
   --scene-b: var(--color-magenta-soft);
   --scene-b-fg: var(--color-plum-mid);
   --scene-locked: #2a0e1c;
+  --clip-scene: var(--color-magenta-hover);
+  --clip-scene-fg: #ffffff;
   --tail: #3d0f28;
   --audio: var(--color-magenta-soft);
   --danger: #c44b47;
@@ -913,6 +915,16 @@ button {
   min-width: 0;
 }
 
+.sb-focus-crumb {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .sb-transport-center {
   display: flex;
   align-items: center;
@@ -1022,6 +1034,7 @@ button {
   flex-shrink: 0;
   min-width: 0;
   background: var(--bg);
+  user-select: none;
 }
 
 .sb-ruler-viewport {
@@ -1105,10 +1118,6 @@ button {
   align-items: stretch;
   height: 32px;
   border-bottom: 1px solid var(--border);
-}
-
-.sb-timeline-label-row.is-alt {
-  background: color-mix(in srgb, var(--color-magenta-soft) 12%, var(--panel));
 }
 
 .sb-timeline-label-row.is-current,
@@ -1272,10 +1281,6 @@ button.sb-timeline-label:focus-visible {
   overflow: visible;
 }
 
-.sb-lane.is-alt {
-  background: color-mix(in srgb, var(--color-magenta-soft) 10%, var(--bg));
-}
-
 .sb-lane.is-drop-target,
 .sb-timeline-label-row.is-drop-target {
   background: var(--accent-soft);
@@ -1351,25 +1356,46 @@ button.sb-timeline-label:focus-visible {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
 }
 
-.sb-clip-wrap.is-alt .sb-clip {
+.sb-clip-wrap.is-audio .sb-clip {
   color: var(--scene-b-fg);
 }
 
-.sb-clip-wrap.is-alt .sb-clip-title {
+.sb-clip-wrap.is-audio .sb-clip-title {
   text-shadow: none;
 }
 
-.sb-clip-wrap.is-alt .sb-clip-wave {
+.sb-clip-wrap.is-audio .sb-clip-wave {
   color: var(--accent);
   opacity: 0.45;
 }
 
-.sb-clip-wrap.is-alt.is-current .sb-clip-wave {
+.sb-clip-wrap.is-audio.is-current .sb-clip-wave {
   opacity: 0.65;
 }
 
-.sb-clip-wrap.is-alt .sb-clip-trim-handle::after {
+.sb-clip-wrap.is-audio .sb-clip-trim-handle::after {
   background: rgb(26 6 18 / 40%);
+}
+
+.sb-clip-wrap.is-scene .sb-clip {
+  color: var(--clip-scene-fg);
+}
+
+.sb-clip-wrap.is-scene .sb-clip-title {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.sb-clip-wrap.is-scene .sb-clip-wave {
+  color: #ffffff;
+  opacity: 0.4;
+}
+
+.sb-clip-wrap.is-scene.is-current .sb-clip-wave {
+  opacity: 0.6;
+}
+
+.sb-clip-wrap.is-scene .sb-clip-trim-handle::after {
+  background: rgb(255 255 255 / 45%);
 }
 
 .sb-clip:active {
@@ -1691,6 +1717,35 @@ button.sb-timeline-label:focus-visible {
   left: 0;
   right: auto;
   width: 280px;
+}
+
+.sb-context-menu {
+  position: fixed;
+  right: auto;
+  top: auto;
+  width: 200px;
+  max-height: none;
+  z-index: 80;
+}
+
+.sb-menu button.sb-menu-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.sb-menu button.sb-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.sb-menu button.sb-menu-item.is-danger:hover,
+.sb-menu button.sb-menu-item.is-danger:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sb-context-menu button.sb-menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .sb-menu button.sb-menu-item {

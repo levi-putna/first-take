@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "audio-mix",
   "title": "Audio Mix",
   "fps": 30,
@@ -16,37 +16,36 @@
     {
       "id": "visual",
       "title": "Visual",
-      "scenes": [
+      "clips": [
         {
           "id": "lead",
           "title": "Lead",
-          "visualType": "component",
           "component": "src/scenes/Lead.tsx",
           "props": {
             "jingle": "assets/audio/intro-jingle.mp3",
             "jingleVolume": 0.55,
             "jingleFadeOutSeconds": 0.3
           },
-          "durationInFrames": 30
+          "durationInFrames": 30,
+          "type": "component"
         },
         {
           "id": "content",
           "title": "Content",
-          "visualType": "component",
           "component": "src/scenes/Content.tsx",
           "props": {},
-          "durationInFrames": 60
+          "durationInFrames": 60,
+          "type": "component"
         }
       ]
     },
     {
       "id": "audio",
       "title": "Audio",
-      "scenes": [
+      "clips": [
         {
           "id": "mix",
           "title": "Mix",
-          "visualType": "component",
           "component": "src/scenes/Mix.tsx",
           "props": {
             "bed": "assets/audio/bed-loop.mp3",
@@ -57,7 +56,8 @@
             "bedFadeInSeconds": 0.2,
             "bedFadeOutSeconds": 0.3
           },
-          "durationInFrames": 90
+          "durationInFrames": 90,
+          "type": "component"
         }
       ]
     }

@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  allClipPlacementsFromManifest,
+  allClipStartFrames,
   contentDurationInFrames,
+  mergeClipProps,
   parseVideoManifest,
+  sceneIntrinsicDurationInFrames,
   scenePlacements,
   totalDurationInFrames,
   trackDurationInFrames,
-  validateUniqueSceneIds,
+  validateSceneDurations,
+  validateUniqueClipIds,
 } from "./index.js";
 
 const base = {
-  schemaVersion: 3 as const,
+  schemaVersion: 4 as const,
   slug: "test",
   title: "Test",
   fps: 30,
@@ -17,18 +22,18 @@ const base = {
   tracks: [
     {
       id: "main",
-      scenes: [
+      clips: [
         {
           id: "01",
           title: "Hook",
-          visualType: "component" as const,
+          type: "component" as const,
           component: "scenes/01.tsx",
           durationInFrames: 90,
         },
         {
           id: "02",
           title: "Fix",
-          visualType: "component" as const,
+          type: "component" as const,
           component: "scenes/02.tsx",
           durationInFrames: 120,
         },
@@ -38,7 +43,7 @@ const base = {
 };
 
 describe("duration helpers", () => {
-  it("computes track duration as sum of gaps and scenes (90+120=210)", () => {
+  it("computes track duration as sum of gaps and clips (90+120=210)", () => {
     const manifest = parseVideoManifest(base);
     expect(trackDurationInFrames({ track: manifest.tracks[0] })).toBe(210);
     expect(contentDurationInFrames(manifest)).toBe(210);
@@ -51,11 +56,11 @@ describe("duration helpers", () => {
       tracks: [
         {
           id: "visual",
-          scenes: [
+          clips: [
             {
               id: "a",
               title: "A",
-              visualType: "component" as const,
+              type: "component" as const,
               component: "a.tsx",
               durationInFrames: 60,
             },
@@ -63,11 +68,11 @@ describe("duration helpers", () => {
         },
         {
           id: "bed",
-          scenes: [
+          clips: [
             {
               id: "bed",
               title: "Bed",
-              visualType: "component" as const,
+              type: "component" as const,
               component: "bed.tsx",
               durationInFrames: 180,
             },
@@ -84,11 +89,11 @@ describe("duration helpers", () => {
       tracks: [
         {
           id: "overlay",
-          scenes: [
+          clips: [
             {
               id: "a",
               title: "A",
-              visualType: "component" as const,
+              type: "component" as const,
               component: "a.tsx",
               durationInFrames: 30,
               gapBeforeFrames: 20,
@@ -96,7 +101,7 @@ describe("duration helpers", () => {
             {
               id: "b",
               title: "B",
-              visualType: "component" as const,
+              type: "component" as const,
               component: "b.tsx",
               durationInFrames: 40,
               gapBeforeFrames: 15,
@@ -111,20 +116,159 @@ describe("duration helpers", () => {
     expect(placements[1].from).toBe(65);
   });
 
-  it("rejects duplicate scene ids across tracks", () => {
+  it("rejects duplicate clip ids across tracks and nests", () => {
     const manifest = parseVideoManifest({
       ...base,
       tracks: [
         {
           id: "a",
-          scenes: [base.tracks[0].scenes[0]],
+          clips: [base.tracks[0].clips[0]],
         },
         {
           id: "b",
-          scenes: [{ ...base.tracks[0].scenes[0], title: "Copy" }],
+          clips: [{ ...base.tracks[0].clips[0], title: "Copy" }],
         },
       ],
     });
-    expect(validateUniqueSceneIds(manifest).length).toBeGreaterThan(0);
+    expect(validateUniqueClipIds(manifest).length).toBeGreaterThan(0);
+  });
+
+  it("computes nested scene intrinsic duration and validates trim", () => {
+    const manifest = parseVideoManifest({
+      ...base,
+      tracks: [
+        {
+          id: "visual",
+          clips: [
+            {
+              id: "welcome",
+              title: "Welcome",
+              type: "scene" as const,
+              durationInFrames: 90,
+              props: { label: "First Take" },
+              tracks: [
+                {
+                  id: "bg",
+                  clips: [
+                    {
+                      id: "field",
+                      title: "Field",
+                      type: "component" as const,
+                      component: "bg.tsx",
+                      durationInFrames: 90,
+                    },
+                  ],
+                },
+                {
+                  id: "sfx",
+                  clips: [
+                    {
+                      id: "hit",
+                      title: "Hit",
+                      type: "component" as const,
+                      component: "sfx.tsx",
+                      durationInFrames: 20,
+                      gapBeforeFrames: 30,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const welcome = manifest.tracks[0].clips[0];
+    expect(welcome.type).toBe("scene");
+    if (welcome.type !== "scene") return;
+    expect(sceneIntrinsicDurationInFrames({ scene: welcome })).toBe(90);
+    expect(validateSceneDurations(manifest)).toEqual([]);
+
+    const tooLong = parseVideoManifest({
+      ...base,
+      tracks: [
+        {
+          id: "visual",
+          clips: [
+            {
+              ...welcome,
+              durationInFrames: 120,
+            },
+          ],
+        },
+      ],
+    });
+    expect(validateSceneDurations(tooLong).length).toBeGreaterThan(0);
+  });
+
+  it("merges ancestor props with clip wins", () => {
+    expect(
+      mergeClipProps({
+        ancestors: [{ props: { label: "Outer", volumePercent: 70 } }],
+        clip: { props: { volumePercent: 40, src: "a.wav" } },
+        override: { label: "Live" },
+      }),
+    ).toEqual({
+      label: "Live",
+      volumePercent: 40,
+      src: "a.wav",
+    });
+  });
+
+  it("computes composition-absolute starts for nested component clips", () => {
+    const manifest = parseVideoManifest({
+      ...base,
+      tracks: [
+        {
+          id: "visual",
+          clips: [
+            {
+              id: "welcome",
+              title: "Welcome",
+              type: "scene" as const,
+              durationInFrames: 90,
+              tracks: [
+                {
+                  id: "sfx",
+                  clips: [
+                    {
+                      id: "hit-a",
+                      title: "Hit A",
+                      type: "component" as const,
+                      component: "hit.tsx",
+                      durationInFrames: 15,
+                      gapBeforeFrames: 15,
+                    },
+                    {
+                      id: "hit-b",
+                      title: "Hit B",
+                      type: "component" as const,
+                      component: "hit.tsx",
+                      durationInFrames: 15,
+                      gapBeforeFrames: 15,
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "hold",
+              title: "Hold",
+              type: "component" as const,
+              component: "hold.tsx",
+              durationInFrames: 60,
+            },
+          ],
+        },
+      ],
+    });
+
+    const nested = allClipPlacementsFromManifest(manifest).filter(
+      (placement) => placement.clip.id === "hit-b",
+    );
+    expect(nested).toHaveLength(1);
+    expect(nested[0].from).toBe(45);
+
+    expect(allClipStartFrames(manifest)).toEqual([15, 45, 90]);
   });
 });

@@ -12,7 +12,7 @@ import {
 } from "./editHistory.js";
 
 const baseManifest = parseVideoManifest({
-  schemaVersion: 3,
+  schemaVersion: 4,
   slug: "test",
   title: "Test",
   fps: 30,
@@ -21,11 +21,11 @@ const baseManifest = parseVideoManifest({
     {
       id: "main",
       title: "Main",
-      scenes: [
+      clips: [
         {
           id: "scene-a",
           title: "Scene A",
-          visualType: "component",
+          type: "component",
           component: "a.tsx",
           durationInFrames: 30,
         },
@@ -66,6 +66,69 @@ describe("studioSnapshotEqual", () => {
     const left = snapshot();
     const right = snapshot({ propOverrides: { "scene-a": { colour: "#fff" } } });
     expect(studioSnapshotEqual({ left, right })).toBe(false);
+  });
+
+  it("detects nested clip duration changes so history commits them", () => {
+    const nested = parseVideoManifest({
+      schemaVersion: 4,
+      slug: "nested",
+      title: "Nested",
+      fps: 30,
+      formats: [{ id: "16x9", aspectRatio: "16:9", width: 640, height: 360 }],
+      tracks: [
+        {
+          id: "main",
+          title: "Main",
+          clips: [
+            {
+              id: "welcome",
+              title: "Welcome",
+              type: "scene",
+              durationInFrames: 60,
+              tracks: [
+                {
+                  id: "logo",
+                  title: "Logo",
+                  clips: [
+                    {
+                      id: "lockup",
+                      title: "Lockup",
+                      type: "component",
+                      component: "lockup.tsx",
+                      durationInFrames: 60,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const shortened = structuredClone(nested);
+    const welcome = shortened.tracks[0].clips[0];
+    if (welcome.type !== "scene") throw new Error("expected scene");
+    welcome.tracks[0].clips[0].durationInFrames = 30;
+
+    const left: StudioSnapshot = {
+      workingManifest: nested,
+      propOverrides: {},
+    };
+    const right: StudioSnapshot = {
+      workingManifest: shortened,
+      propOverrides: {},
+    };
+    expect(studioSnapshotEqual({ left, right })).toBe(false);
+
+    const initial = resetHistory({ snapshot: left });
+    const next = commitHistory({ state: initial, next: right });
+    expect(next).not.toBe(initial);
+    expect(next.past).toHaveLength(1);
+    const committed = next.present.workingManifest.tracks[0].clips[0];
+    expect(committed.type).toBe("scene");
+    if (committed.type === "scene") {
+      expect(committed.tracks[0].clips[0].durationInFrames).toBe(30);
+    }
   });
 });
 

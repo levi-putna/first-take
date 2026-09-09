@@ -187,15 +187,16 @@ Content projects (e.g. a Next.js app) may later vendor First Take and keep produ
 ```
 per track:
   cursor = 0
-  for each scene:
+  for each clip:
     cursor += gapBeforeFrames
-    scene starts at cursor
+    clip starts at cursor
     cursor += durationInFrames
-totalFrames = max(trackLengths)
+totalFrames = max(root trackLengths)
 ```
 
 - Reject same-lane clip overlap in the studio timeline editor.
 - Fail fast if referenced audio/image/video files are missing.
+- Nested scene clips expose their own `tracks[]`; duration must not exceed nest intrinsic length.
 
 ## 9. Renderer technical requirements
 
@@ -214,7 +215,8 @@ totalFrames = max(trackLengths)
 
 - Vite-based app loading the same components as render.
 - Timeline scrubber bound to `currentFrame` state (not wall-clock alone - play mode advances frame by `fps`).
-- Scene isolate: double-click a timeline clip. Details shows the in-focus scene (title, duration, props), or the video when nothing is in focus.
+- **Step-in vs isolate:** double-click a **scene** clip to step into its nested tracks (local clock for that nest; nest colour on the parent timeline). Double-click a **component** clip to isolate that leaf on a local clock. Other tracks unmount in isolate mode, including their audio. Back / Escape leave isolate, then pop the focus stack.
+- Details shows the in-focus clip (title, duration, props), or the video when nothing is in focus. Scene props cascade into nested leaves (leaf wins).
 - Must use the same `first-take` hooks so preview matches render.
 
 ## 11. Testing strategy

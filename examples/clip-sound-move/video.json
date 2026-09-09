@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "clip-sound-move",
   "title": "Clip Sound Move",
   "fps": 30,
@@ -16,14 +16,14 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Moving clip with sound",
-          "visualType": "component",
           "component": "src/scenes/SoundMove.tsx",
           "props": {},
-          "durationInFrames": 240
+          "durationInFrames": 240,
+          "type": "component"
         }
       ]
     }

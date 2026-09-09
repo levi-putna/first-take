@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "solid-frames",
   "title": "Solid Frames",
   "fps": 30,
@@ -16,14 +16,14 @@
     {
       "id": "main",
       "title": "Main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Solid",
-          "visualType": "component",
           "component": "src/scenes/Solid.tsx",
           "props": {},
-          "durationInFrames": 30
+          "durationInFrames": 30,
+          "type": "component"
         }
       ]
     }

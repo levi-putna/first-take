@@ -234,11 +234,11 @@ export function scaffoldVideoProject({
   const visualTrack = {
     id: "visual",
     title: "Visual",
-    scenes: [
+    clips: [
       {
         id: "01",
         title: "Intro",
-        visualType: "component",
+        type: "component",
         component: "src/scenes/01-Intro.tsx",
         props: {
           headline: "Replace this headline.",
@@ -251,11 +251,11 @@ export function scaffoldVideoProject({
   const visualOverlayTrack = {
     id: "visual-b",
     title: "Visual B",
-    scenes: [
+    clips: [
       {
         id: "02",
         title: "Point",
-        visualType: "component",
+        type: "component",
         component: "src/scenes/02-Point.tsx",
         props: {
           headline: "Add your second beat here.",
@@ -269,11 +269,11 @@ export function scaffoldVideoProject({
   const bedTrack = {
     id: "bed",
     title: "Bed",
-    scenes: [
+    clips: [
       {
         id: "bed",
         title: "Bed",
-        visualType: "component",
+        type: "component",
         component: "src/scenes/Bed.tsx",
         props: {
           src: "assets/audio/bed-loop.mp3",
@@ -284,7 +284,7 @@ export function scaffoldVideoProject({
   };
 
   const manifest = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     slug,
     title,
     fps: 30,

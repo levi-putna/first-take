@@ -11,7 +11,7 @@ Planning brief for the product about video. Later gates read this file rather th
 | Project path | `examples/about-first-take/` |
 | Audience | Developers and creators who already use AI agents (Cursor, Claude Code, Codex, Copilot) and want video they can actually revise |
 | Delivery context | Website / GitHub / product about. Watched with sound on. |
-| Target length | **173 seconds** (4s lead-in + 168.6s VO). From ElevenLabs alignment. |
+| Target length | **192 seconds** (welcome + talking-head take in place of beat 5 VO). |
 | Word budget | ~429 spoken words @ 140 wpm |
 | Voice | ElevenLabs `MiueK1FXuZTCItgbQwPu` (`eleven_multilingual_v2`) |
 | Primary objective | Make it clear that First Take is a code-based video editor for coding agents, that the video is a project, and that you stay the director |

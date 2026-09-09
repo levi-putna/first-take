@@ -34,13 +34,15 @@ Point your agent at [`AGENT-README.md`](./AGENT-README.md) before it scaffolds a
 | A closed CLI loop | `create` → write → `validate` → `still` → `preview` → `render`. Broken motion shows up in stills before you wait on an encode. |
 | Copyable examples | Motion patterns, overlays, clips, audio mix, dual format, Three.js / WebGL. Start from the closest example; do not invent from scratch. |
 
-A video is three layers. Do not mix them.
+A **track** holds **clips**. A clip is a **component** or a **scene**. A **scene** is a nested timeline (tracks of clips) you can step into. Double-click a scene to edit its tracks; double-click a component to isolate it.
 
 | Layer | Owns | Lives in |
 |-------|------|----------|
 | **Video** | Order, timing, formats, tracks | `video.json` |
-| **Scene** | One clip: duration, gap, props | `tracks[].scenes[]` |
-| **Component** | Frame-driven pixels from props | A default-exported `.tsx` file |
+| **Track** | One stacked lane | `tracks[]` |
+| **Clip** | Duration, gap, props; `type` | `tracks[].clips[]` |
+| **Component** | Frame-driven pixels from props | Default-exported `.tsx` (`type: "component"`) |
+| **Scene** | Nested timeline you step into | JSON nest (`type: "scene"` + `tracks`) |
 
 You stay the director. Revisions are code edits, not "regenerate and hope".
 
@@ -93,17 +95,17 @@ npx first-take preview video.json
 npx first-take render video.json
 ```
 
-`create` writes `video.json` (`schemaVersion` 3, `tracks[]`), two scene components on overlapping visual tracks, `package.json`, and `assets/audio/`. Pass `--with-audio` for a looping bed track with in-scene `<Audio>`; `--force` overwrites a non-empty folder.
+`create` writes `video.json` (`schemaVersion` 4, `tracks[].clips`), two component clips on overlapping visual tracks, `package.json`, and `assets/audio/`. Pass `--with-audio` for a looping bed track with in-scene `<Audio>`; `--force` overwrites a non-empty folder.
 
 Rendered files land in `out/` (for example `out/my-feature-16x9.mp4`). Use `--format=16x9` and `--out=out/hello.mp4` to pin a single format and path.
 
 Then:
 
-1. Edit scenes under `src/scenes/`.
-2. Adjust tracks, formats, and props in `video.json`. Spec: [`.doc/06-video-json-schema.md`](.doc/06-video-json-schema.md).
-3. Optional: drop MP3s into `assets/audio/` and play them with `<Audio>` inside a scene.
+1. Edit component modules under `src/scenes/`.
+2. Adjust tracks, clips, formats, and props in `video.json`. Spec: [`.doc/06-video-json-schema.md`](.doc/06-video-json-schema.md).
+3. Optional: drop MP3s into `assets/audio/` and play them with `<Audio>` inside a component.
 
-Drive all motion from `useCurrentFrame()`. Do not use CSS transitions or animations. Scenes are pure React components with props; `video.json` owns the timeline.
+Drive all motion from `useCurrentFrame()`. Do not use CSS transitions or animations. Component clips are pure React modules with props; scene nests are JSON; `video.json` owns the timeline.
 
 Authoring detail: [`.doc/07-authoring-guide.md`](.doc/07-authoring-guide.md).  
 Component contract: [`.doc/10-component-requirements.md`](.doc/10-component-requirements.md).  
@@ -121,15 +123,15 @@ The screenshot is [`track-overlay`](https://github.com/levi-putna/first-take/tre
 The studio is split into three panes:
 
 - **Stage** — the composition at the current format (switch, add, or remove a format from the toolbar; at least one format must remain)
-- **Details** — the in-focus scene (title, duration, and props), or the video when nothing is in focus. A focused track shows that lane's title, description, and order.
+- **Details** — the in-focus clip (title, duration, and props), or the video when nothing is in focus. A focused track shows that lane's title, description, and order.
 - **Timeline** — play / pause, mute, timecode, and one lane per track
 
-Focus a clip or track on the timeline; details follows that focus.
+Focus a clip or track on the timeline; details follows that focus. Scene clips use a blue nest colour on the parent timeline.
 
 While authoring:
 
 - Play and scrub the playhead. Mute lives in the dock. Preview audio is audible but not sample-accurate.
-- Double-click a clip to isolate that scene on a local clock. Other tracks unmount, including their audio. Back restores the full video.
+- Double-click a **scene** to step into its nested tracks. Double-click a **component** to isolate that leaf on a local clock (other tracks unmount, including their audio). Back / Escape leave isolate, then step out of the nest.
 - Drag clips to reposition or trim their end; drop onto another track. Add tracks from the timeline. Edit track title, description, and order from details when that track is in focus.
 - **Undo** and **Redo** (buttons on the timeline header, or ⌘Z / ⌘⇧Z / Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) step through timeline and prop edits.
 - Details prop edits are live overrides. Committed changes **auto-save to `video.json`** by default (toggle **Auto** in the details header). ⌘S / Ctrl+S always saves immediately.
@@ -218,6 +220,7 @@ npx first-take render examples/hello-explainer/video.json
 | [`clip-sound-move`](https://github.com/levi-putna/first-take/tree/main/examples/clip-sound-move) | Sound-on clip that drifts around the frame |
 | [`timeline-alignment`](https://github.com/levi-putna/first-take/tree/main/examples/timeline-alignment) | 5-minute fixture: colour holds every 10s plus a per-second counter overlay |
 | [`three-robot`](https://github.com/levi-putna/first-take/tree/main/examples/three-robot) | Three.js / WebGL: RobotExpressive walk, seeked from `useCurrentFrame()`; camera pull-out in the second half |
+| [`nested-scene`](https://github.com/levi-putna/first-take/tree/main/examples/nested-scene) | Schema v4 nest: Welcome scene (step-in) with background, logo, and timed SFX; then a Hold component |
 
 ### Tests
 

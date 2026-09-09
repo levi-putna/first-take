@@ -13,7 +13,13 @@ export default defineConfig({
             "packages/**/*.test.tsx",
             "scripts/**/*.test.ts",
           ],
-          exclude: ["packages/cli/app/**"],
+          // Setting exclude replaces Vitest defaults; keep node_modules out or
+          // nested copies under packages/*/node_modules are picked up.
+          exclude: [
+            "**/node_modules/**",
+            "**/dist/**",
+            "packages/cli/app/**",
+          ],
         },
       },
       {

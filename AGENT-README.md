@@ -16,15 +16,17 @@ pixels = f(localFrame, props, videoConfig)
 
 A video is not a screen recording of React. The renderer evaluates the tree at integer frames, possibly **out of order and in parallel**. Same inputs must always produce the same pixels.
 
-Three layers, never mixed:
+A **track** holds **clips**. A clip is a **component** or a **scene**. A **scene** is a nested timeline (tracks of clips) you can step into. Double-click a scene to edit its tracks; double-click a component to isolate it.
 
 | Layer | Owns | Lives in |
 |-------|------|----------|
 | **Video** | Order, timing, formats, tracks, which modules to load | `video.json` |
-| **Scene** | One clip: duration, gap, props | One object in `tracks[].scenes[]` |
-| **Component** | Frame-driven pixels (and optional `<Audio>`) from props | Default-exported `.tsx` |
+| **Track** | One stacked lane | `tracks[]` |
+| **Clip** | Duration, gap, props; `type` | `tracks[].clips[]` |
+| **Component** | Frame-driven pixels (and optional `<Audio>`) from props | Default-exported `.tsx` (`type: "component"`) |
+| **Scene** | Nested timeline you step into | JSON nest (`type: "scene"` + `tracks`) |
 
-Components must not hardcode global scene order, sibling scenes, or composition length. Continuity comes from **shared components + props**, not from re-describing the same UI in every scene.
+Components must not hardcode global clip order, sibling clips, or composition length. Continuity comes from **shared components + props**, not from re-describing the same UI in every clip. `src/scenes/*.tsx` is for **component** modules; scenes are JSON only.
 
 ---
 
@@ -40,10 +42,10 @@ Pick a working directory first.
 Then:
 
 1. **Scaffold** (or copy the closest example under [`examples/`](./examples/README.md)).
-2. **Write shared chrome** (`src/components/`) before scene-specific motion.
-3. **Write scene entries** (`src/scenes/*.tsx`): default export, JSON-friendly props, `AbsoluteFill` root.
-4. **Register** each scene in `video.json` (`tracks[].scenes`, component path relative to the JSON file, `props`, `durationInFrames`).
-5. **Isolate** a scene in preview by double-clicking its clip. Details shows the in-focus scene, or the video when nothing is in focus.
+2. **Write shared chrome** (`src/components/`) before clip-specific motion.
+3. **Write component modules** (`src/scenes/*.tsx`): default export, JSON-friendly props, `AbsoluteFill` root.
+4. **Register** each leaf in `video.json` (`tracks[].clips`, `type: "component"`, component path relative to the JSON file, `props`, `durationInFrames`). Use `type: "scene"` when you need a nest (see [`examples/nested-scene`](./examples/nested-scene/README.md)).
+5. **Step in / isolate** in preview: double-click a scene to edit its tracks; double-click a component to isolate it. Details shows the in-focus clip, or the video when nothing is in focus.
 6. **Validate**, capture **stills** at start / mid / end, then **preview**, then **render**.
 
 ```bash
@@ -66,7 +68,7 @@ npx first-take preview video.json
 npx first-take render video.json --format=16x9
 ```
 
-`--with-audio` on `create` adds a second **bed** track: a transparent scene with `<Audio loop />` whose duration matches the visual track, pointing at `assets/audio/bed-loop.mp3`. `--force` overwrites a non-empty folder.
+`--with-audio` on `create` adds a second **bed** track: a transparent **component** clip with `<Audio loop />` whose duration matches the visual track, pointing at `assets/audio/bed-loop.mp3`. `--force` overwrites a non-empty folder.
 
 ---
 
@@ -74,10 +76,10 @@ npx first-take render video.json --format=16x9
 
 ```
 my-video/
-  video.json                 # timeline source of truth (tracks[])
+  video.json                 # timeline source of truth (tracks[].clips)
   package.json
   src/
-    scenes/                  # default-export scene entries referenced by video.json
+    scenes/                  # default-export component modules referenced by video.json
     components/              # shared chrome
   assets/
     audio/                   # files passed as props to <Audio />
@@ -96,7 +98,7 @@ Component paths in `video.json` resolve relative to the JSON file, **not** `asse
 |-------------|--------|
 | Default export | The path in `video.json` must default-export a React function component |
 | Props | JSON-serialisable only (strings, numbers, booleans, plain objects/arrays). Provide defaults |
-| Root | Wrap in `AbsoluteFill` so the scene fills `width × height` |
+| Root | Wrap in `AbsoluteFill` so the component fills `width × height` |
 | Motion | Every animated value comes from `useCurrentFrame()` or a pure function of it |
 | Layout | Size from `useVideoConfig().width` / `.height`. Do not hardcode 1920×1080 |
 | JSDoc | Short block on the component |
@@ -174,7 +176,7 @@ Copy motion patterns from [`examples/motion-lab`](./examples/motion-lab/README.m
 
 | API | Use |
 |-----|-----|
-| `useCurrentFrame()` | Local frame (0 at scene / sequence start) |
+| `useCurrentFrame()` | Local frame (0 at clip / sequence / nest start) |
 | `useAbsoluteFrame()` | Composition-global frame when needed |
 | `useVideoConfig()` | `fps`, `width`, `height`, `durationInFrames`, `id` |
 | `interpolate(input, inputRange, outputRange, options)` | Map frame → number. Always pass `extrapolateRight: "clamp"` unless you intend overshoot |
@@ -184,7 +186,7 @@ Copy motion patterns from [`examples/motion-lab`](./examples/motion-lab/README.m
 | `Sequence` | Nested timed section; `useCurrentFrame()` is **local** to `from` |
 | `Series` | Sequential children |
 
-Multi-beat motion inside one scene:
+Multi-beat motion inside one component clip:
 
 ```tsx
 <Sequence from={0} durationInFrames={Math.round(0.5 * fps)}>
@@ -195,7 +197,7 @@ Multi-beat motion inside one scene:
 </Sequence>
 ```
 
-Cross-track blends (fades, wipes) use **overlapping tracks** and **in-scene** opacity or masks via `useCurrentFrame()` / `interpolate`. Same-lane overlap is not allowed. See [`fade-overlap`](./examples/fade-overlap/README.md) and [`circle-wipe`](./examples/circle-wipe/README.md).
+Cross-track blends (fades, wipes) use **overlapping tracks** and **in-component** opacity or masks via `useCurrentFrame()` / `interpolate`. Same-lane overlap is not allowed. See [`fade-overlap`](./examples/fade-overlap/README.md) and [`circle-wipe`](./examples/circle-wipe/README.md).
 
 ### Media (`first-take/media`)
 
@@ -205,10 +207,10 @@ Prefer these over raw `<img>` / `<video>` / `<audio>` so capture waits for readi
 |-----|-----|
 | `staticFile("assets/…")` | Resolve a path under the project (no leading slash needed) |
 | `Img` | Images; blocks capture until loaded |
-| `Audio` | Scene-local SFX / beds. `volume` may be a number or `(localFrame) => number` |
+| `Audio` | Clip-local SFX / beds. `volume` may be a number or `(localFrame) => number` |
 | `Video` | Real footage. `startFrom` / `endAt` are **seconds in the source file**. Composition duration is still `durationInFrames` in JSON |
 
-`visualType` in `video.json` is always `"component"`. Real footage is **inside** a component via `<Video />`, never a reserved `real-video` scene type (rejected in schema v1).
+Clip `type` in `video.json` is `"component"` or `"scene"`. Real footage is **inside** a component via `<Video />`, never a reserved footage clip type.
 
 Mute clip audio under series narration unless the beat is meant to be heard.
 
@@ -226,21 +228,21 @@ import { staticFile, Video } from "first-take/media";
 
 Clip examples: [`clip-trim-fullscreen`](./examples/clip-trim-fullscreen/README.md), [`clip-pip-presenter`](./examples/clip-pip-presenter/README.md), [`clip-overlay-shapes`](./examples/clip-overlay-shapes/README.md), [`clip-zoom-presenter`](./examples/clip-zoom-presenter/README.md), [`clip-hard-cut`](./examples/clip-hard-cut/README.md), [`clip-sound-move`](./examples/clip-sound-move/README.md).
 
-### Isolate a scene
+### Step-in vs isolate
 
-Double-click a timeline clip (or use the Back control to restore the full video). Isolation renders only that scene’s component with the current props, local frame `0`, duration = scene length. Other tracks unmount, so their audio unmounts too. Details edits props as a live preview override when that scene is in focus; committed changes auto-save to `video.json`. Studio layout: [README.md § Preview](./README.md#preview).
+Double-click a **scene** clip to step into its nested tracks (blue nest colour on the parent timeline). Double-click a **component** clip to isolate that leaf with the current props, local frame `0`, duration = clip length. Other tracks unmount in isolate mode, so their audio unmounts too. Back / Escape leave isolate, then pop the nest focus stack. Details edits props as a live preview override when that clip is in focus; committed changes auto-save to `video.json`. Studio layout: [README.md § Preview](./README.md#preview). Teaching cut: [`examples/nested-scene`](./examples/nested-scene/README.md).
 
 ---
 
 ## Using components from `video.json`
 
-Schema v3. Full field list: [`.doc/06-video-json-schema.md`](.doc/06-video-json-schema.md).
+Schema v4. Full field list: [`.doc/06-video-json-schema.md`](.doc/06-video-json-schema.md).
 
 ### Minimal silent video
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "my-video",
   "title": "My Video",
   "fps": 30,
@@ -250,11 +252,11 @@ Schema v3. Full field list: [`.doc/06-video-json-schema.md`](.doc/06-video-json-
   "tracks": [
     {
       "id": "main",
-      "scenes": [
+      "clips": [
         {
           "id": "01",
           "title": "Hook",
-          "visualType": "component",
+          "type": "component",
           "component": "src/scenes/01-Hook.tsx",
           "props": { "headline": "You hit Tab. Nothing highlights." },
           "durationInFrames": 90
@@ -265,28 +267,30 @@ Schema v3. Full field list: [`.doc/06-video-json-schema.md`](.doc/06-video-json-
 }
 ```
 
-### Scene fields agents actually set
+### Clip fields agents actually set
 
 | Field | Rule |
 |-------|------|
-| `id` | Stable string (`"01"`, `"hook"`). Unique **across all tracks** |
-| `component` | Path relative to `video.json`. Module must default-export |
-| `props` | Arbitrary JSON. First Take does **not** type-check props. Audio paths here are validated |
-| `durationInFrames` | Local length. For narrated scenes, derive from speech (below) |
+| `id` | Stable string (`"01"`, `"hook"`). Unique **across the whole tree** |
+| `type` | `"component"` (leaf module) or `"scene"` (nested `tracks`) |
+| `component` | Required when `type` is `"component"`. Path relative to `video.json`. Module must default-export |
+| `tracks` | Required when `type` is `"scene"`. Nested timeline of clips |
+| `props` | Arbitrary JSON. Cascades from ancestor scenes into leaves (leaf wins). Audio paths here are validated |
+| `durationInFrames` | Local length. For narrated clips, derive from speech (below) |
 | `gapBeforeFrames` | Empty time on this track before the clip (default 0) |
 
-Blends between scenes: place clips on **different tracks** so they overlap in time, then fade or wipe inside the scene component.
+Blends between clips: place them on **different tracks** so they overlap in time, then fade or wipe inside the component module.
 
 ### Duration math
 
 ```
 per track:
   cursor = 0
-  for each scene:
+  for each clip:
     cursor += gapBeforeFrames
-    scene starts at cursor
+    clip starts at cursor
     cursor += durationInFrames
-totalFrames = max(trackLengths)
+totalFrames = max(root trackLengths)
 ```
 
 Seconds ↔ frames: `round(seconds * fps)` and `frame / fps`. Default fps is **30**.
@@ -296,7 +300,7 @@ Seconds ↔ frames: `round(seconds * fps)` and `frame / fps`. Default fps is **3
 Picture follows speech. Do not invent narrated scene lengths when alignment exists.
 
 1. One continuous narration file for the whole body script (not one file per scene).
-2. Walk alignment to set each scene’s `audioStartSeconds` / `audioEndSeconds`.
+2. Walk alignment to set each clip’s `audioStartSeconds` / `audioEndSeconds`.
 3. Set duration with a small lead-out so cuts are not clipped:
 
 ```
@@ -304,9 +308,9 @@ LEAD_OUT_FRAMES ≈ 3–5
 durationInFrames = round((audioEndSeconds - audioStartSeconds) * fps) + LEAD_OUT_FRAMES
 ```
 
-4. Put the VO file on a spanning **audio track** and delay it with `<Audio startFromFrame={leadFrames} />`. Put the jingle on the opening visual scene. Put a looping bed on the same mix scene (or a dedicated bed track) with `durationInFrames` equal to the video.
+4. Put the VO file on a spanning **audio track** and delay it with `<Audio startFromFrame={leadFrames} />`. Put the jingle on the opening visual **component** clip. Put a looping bed on the same mix component (or a dedicated bed track) with `durationInFrames` equal to the video.
 
-Worked files: [`examples/hello-explainer`](./examples/hello-explainer/README.md), [`examples/audio-mix`](./examples/audio-mix/README.md), [`examples/audio-volume-fade`](./examples/audio-volume-fade/README.md), [`examples/track-overlay`](./examples/track-overlay/README.md). Timing model: [`.doc/04-timing-and-audio.md`](.doc/04-timing-and-audio.md).
+Worked files: [`examples/hello-explainer`](./examples/hello-explainer/README.md), [`examples/audio-mix`](./examples/audio-mix/README.md), [`examples/audio-volume-fade`](./examples/audio-volume-fade/README.md), [`examples/track-overlay`](./examples/track-overlay/README.md), [`examples/nested-scene`](./examples/nested-scene/README.md). Timing model: [`.doc/04-timing-and-audio.md`](.doc/04-timing-and-audio.md).
 
 ---
 
@@ -351,6 +355,7 @@ Validate does **not** execute components or type-check props. Broken motion only
 | Moving clip with sound | [`examples/clip-sound-move`](./examples/clip-sound-move/README.md) |
 | Long timeline alignment (5 min colour holds + second counter) | [`examples/timeline-alignment`](./examples/timeline-alignment/README.md) |
 | Frame-seeked Three.js / WebGL | [`examples/three-robot`](./examples/three-robot/README.md) |
+| Nested scene (step-in + prop cascade) | [`examples/nested-scene`](./examples/nested-scene/README.md) |
 
 Playable previews: [`examples/README.md`](./examples/README.md). Descriptions: [README.md](./README.md#examples).
 
@@ -366,11 +371,12 @@ Before presenting a scene or render:
 - [ ] No CSS / Tailwind / rAF / wall-clock animation for motion
 - [ ] Multi-format layout uses `width` / `height` from `useVideoConfig()`
 - [ ] Media uses `first-take/media` (`staticFile`, `Img`, `Audio`, `Video`)
-- [ ] No Remotion imports; no hard-coded scene index or sibling scenes
-- [ ] `video.json` uses `schemaVersion` 3 and `tracks[]`; scene ids unique across tracks; blends use overlapping tracks + in-scene motion
+- [ ] No Remotion imports; no hard-coded clip index or sibling clips
+- [ ] `video.json` uses `schemaVersion` 4 and `tracks[].clips`; clip ids unique across the tree; blends use overlapping tracks + in-component motion
 - [ ] Narrated durations derived from alignment + lead-out, not guessed
 - [ ] `validate` passes; stills captured at start / mid / end look correct
-- [ ] Shared chrome lives in `src/components/`, not copy-pasted per scene
+- [ ] Shared chrome lives in `src/components/`, not copy-pasted per clip
+- [ ] Scene nests use `type: "scene"` (JSON only); leaves use `type: "component"`
 
 ---
 

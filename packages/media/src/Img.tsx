@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ImgHTMLAttributes } from "react";
+import { useEffect, type CSSProperties, type ImgHTMLAttributes } from "react";
 import { continueRender, delayRender } from "@levi-putna/storyboard-core";
 
 /**
@@ -16,9 +16,8 @@ export function Img({
   className?: string;
   alt?: string;
 } & Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">) {
-  const [handle] = useState(() => delayRender(`Img:${src}`));
-
   useEffect(() => {
+    const handle = delayRender(`Img:${src}`);
     let cancelled = false;
     const img = new Image();
     img.onload = async () => {
@@ -37,7 +36,7 @@ export function Img({
       cancelled = true;
       continueRender(handle);
     };
-  }, [src, handle]);
+  }, [src]);
 
   return <img src={src} alt={alt} style={style} className={className} {...rest} />;
 }

@@ -31,5 +31,6 @@ pnpm first-take render examples/<slug>/video.json --format=16x9
 | [clip-sound-move](./clip-sound-move/README.md) | Sound-on clip that drifts around the frame |
 | [timeline-alignment](./timeline-alignment/README.md) | 5-minute fixture: colour holds every 10s plus a per-second counter overlay |
 | [three-robot](./three-robot/README.md) | Frame-seeked Three.js clip: RobotExpressive walks; camera pulls out in the second half |
+| [nested-scene](./nested-scene/README.md) | Schema v4 nest: Welcome scene (step-in) with background, logo, and timed SFX; then Hold |
 
 Studio UI: [Preview](../README.md#preview) in the root README.

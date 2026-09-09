@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "hello-explainer",
   "title": "Hello Explainer",
   "fps": 30,
@@ -28,11 +28,10 @@
     {
       "id": "visual",
       "title": "Visual",
-      "scenes": [
+      "clips": [
         {
           "id": "lead",
           "title": "Lead-in",
-          "visualType": "component",
           "component": "src/components/LeadIn.tsx",
           "props": {
             "label": "Storyboard",
@@ -40,45 +39,45 @@
             "jingleVolume": 0.55,
             "jingleFadeOutSeconds": 0.6
           },
-          "durationInFrames": 120
+          "durationInFrames": 120,
+          "type": "component"
         },
         {
           "id": "01",
           "title": "Hook",
-          "visualType": "component",
           "component": "src/scenes/01-Hook.tsx",
           "props": {
             "headline": "You hit Tab. Nothing highlights."
           },
-          "durationInFrames": 90
+          "durationInFrames": 90,
+          "type": "component"
         }
       ]
     },
     {
       "id": "visual-b",
       "title": "Visual B",
-      "scenes": [
+      "clips": [
         {
           "id": "02",
           "title": "Fix",
-          "visualType": "component",
           "component": "src/scenes/02-Fix.tsx",
           "props": {
             "headline": "Focus rings make the path obvious."
           },
           "durationInFrames": 120,
-          "gapBeforeFrames": 195
+          "gapBeforeFrames": 195,
+          "type": "component"
         }
       ]
     },
     {
       "id": "audio",
       "title": "Audio",
-      "scenes": [
+      "clips": [
         {
           "id": "mix",
           "title": "Mix",
-          "visualType": "component",
           "component": "src/scenes/Mix.tsx",
           "props": {
             "bed": "assets/audio/bed-loop.mp3",
@@ -89,7 +88,8 @@
             "bedFadeInSeconds": 0.8,
             "bedFadeOutSeconds": 1.2
           },
-          "durationInFrames": 315
+          "durationInFrames": 315,
+          "type": "component"
         }
       ]
     }

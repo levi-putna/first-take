@@ -13,7 +13,7 @@ import {
 } from "./index.js";
 
 const base = {
-  schemaVersion: 3 as const,
+  schemaVersion: 4 as const,
   slug: "test",
   title: "Test",
   fps: 30,
@@ -21,18 +21,18 @@ const base = {
   tracks: [
     {
       id: "main",
-      scenes: [
+      clips: [
         {
           id: "01",
           title: "Hook",
-          visualType: "component" as const,
+          type: "component" as const,
           component: "scenes/01.tsx",
           durationInFrames: 90,
         },
         {
           id: "02",
           title: "Fix",
-          visualType: "component" as const,
+          type: "component" as const,
           component: "scenes/02.tsx",
           durationInFrames: 120,
         },
@@ -42,7 +42,7 @@ const base = {
 };
 
 describe("sceneStartFrames", () => {
-  it("lists scene start frames on a single track", () => {
+  it("lists clip start frames on a single track", () => {
     const manifest = parseVideoManifest(base);
     expect(sceneStartFrames(manifest)).toEqual([0, 90]);
   });
@@ -67,31 +67,61 @@ describe("asset helpers", () => {
     ).toBe(path.resolve("/proj/src/scenes/A.tsx"));
   });
 
-  it("collects unique scene component paths across tracks", () => {
+  it("collects unique component paths across tracks and nests", () => {
     const manifest = parseVideoManifest({
       ...base,
       tracks: [
         ...base.tracks,
         {
           id: "bed",
-          scenes: [
+          clips: [
             {
               id: "bed",
               title: "Bed",
-              visualType: "component" as const,
+              type: "component" as const,
               component: "src/scenes/Bed.tsx",
               durationInFrames: 90,
+            },
+          ],
+        },
+        {
+          id: "nest-lane",
+          clips: [
+            {
+              id: "welcome",
+              title: "Welcome",
+              type: "scene" as const,
+              durationInFrames: 30,
+              tracks: [
+                {
+                  id: "inner",
+                  clips: [
+                    {
+                      id: "logo",
+                      title: "Logo",
+                      type: "component" as const,
+                      component: "src/scenes/Logo.tsx",
+                      durationInFrames: 30,
+                    },
+                  ],
+                },
+              ],
             },
           ],
         },
       ],
     });
     expect(collectComponentPaths(manifest).sort()).toEqual(
-      ["scenes/01.tsx", "scenes/02.tsx", "src/scenes/Bed.tsx"].sort(),
+      [
+        "scenes/01.tsx",
+        "scenes/02.tsx",
+        "src/scenes/Bed.tsx",
+        "src/scenes/Logo.tsx",
+      ].sort(),
     );
   });
 
-  it("reports missing audio assets from scene props", () => {
+  it("reports missing audio assets from resolved props", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-assets-"));
     const manifestPath = path.join(dir, "video.json");
     fs.writeFileSync(manifestPath, "{}");
@@ -100,9 +130,9 @@ describe("asset helpers", () => {
       tracks: [
         {
           id: "main",
-          scenes: [
+          clips: [
             {
-              ...base.tracks[0].scenes[0],
+              ...base.tracks[0].clips[0],
               props: { bed: "missing-bed.mp3" },
             },
           ],
@@ -149,10 +179,43 @@ describe("validateVideoFile", () => {
     const manifestPath = path.join(dir, "video.json");
     fs.writeFileSync(
       manifestPath,
-      JSON.stringify({ schemaVersion: 3, slug: "x" }),
+      JSON.stringify({ schemaVersion: 4, slug: "x" }),
     );
     const result = validateVideoFile({ manifestPath, checkAssets: false });
     expect(result.ok).toBe(false);
+  });
+
+  it("rejects schemaVersion 3 manifests", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-v3-"));
+    const manifestPath = path.join(dir, "video.json");
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        ...base,
+        schemaVersion: 3,
+        tracks: [
+          {
+            id: "main",
+            scenes: [
+              {
+                id: "01",
+                title: "Hook",
+                visualType: "component",
+                component: "scenes/01.tsx",
+                durationInFrames: 90,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = validateVideoFile({ manifestPath, checkAssets: false });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.some((e) => e.includes("schemaVersion 3"))).toBe(
+        true,
+      );
+    }
   });
 
   it("rejects schemaVersion 2 manifests", () => {
@@ -171,7 +234,7 @@ describe("validateVideoFile", () => {
     }
   });
 
-  it("rejects transitionIn on scenes", () => {
+  it("rejects transitionIn on clips", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-trans-"));
     const manifestPath = path.join(dir, "video.json");
     fs.writeFileSync(
@@ -181,9 +244,9 @@ describe("validateVideoFile", () => {
         tracks: [
           {
             id: "main",
-            scenes: [
+            clips: [
               {
-                ...base.tracks[0].scenes[0],
+                ...base.tracks[0].clips[0],
                 transitionIn: { type: "fade", durationInFrames: 10 },
               },
             ],
@@ -198,7 +261,7 @@ describe("validateVideoFile", () => {
     }
   });
 
-  it("accepts empty tracks when another track has scenes", () => {
+  it("accepts empty tracks when another track has clips", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-empty-track-"));
     const manifestPath = path.join(dir, "video.json");
     fs.writeFileSync(
@@ -211,7 +274,7 @@ describe("validateVideoFile", () => {
             id: "overlay",
             title: "Overlay",
             description: "Lower thirds and badges",
-            scenes: [],
+            clips: [],
           },
         ],
       }),
@@ -227,7 +290,7 @@ describe("validateVideoFile", () => {
       manifestPath,
       JSON.stringify({
         ...base,
-        tracks: [{ id: "empty", title: "Empty", scenes: [] }],
+        tracks: [{ id: "empty", title: "Empty", clips: [] }],
       }),
     );
     const result = validateVideoFile({ manifestPath, checkAssets: false });
@@ -239,8 +302,8 @@ describe("validateVideoFile", () => {
     }
   });
 
-  it("rejects unsupported visualType in MVP", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-vtype-"));
+  it("accepts nested scene clips", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-nest-"));
     const manifestPath = path.join(dir, "video.json");
     fs.writeFileSync(
       manifestPath,
@@ -248,11 +311,27 @@ describe("validateVideoFile", () => {
         ...base,
         tracks: [
           {
-            id: "main",
-            scenes: [
+            id: "visual",
+            clips: [
               {
-                ...base.tracks[0].scenes[0],
-                visualType: "generated-video",
+                id: "welcome",
+                title: "Welcome",
+                type: "scene",
+                durationInFrames: 60,
+                tracks: [
+                  {
+                    id: "bg",
+                    clips: [
+                      {
+                        id: "field",
+                        title: "Field",
+                        type: "component",
+                        component: "bg.tsx",
+                        durationInFrames: 60,
+                      },
+                    ],
+                  },
+                ],
               },
             ],
           },
@@ -260,11 +339,6 @@ describe("validateVideoFile", () => {
       }),
     );
     const result = validateVideoFile({ manifestPath, checkAssets: false });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors.some((e) => e.includes("generated-video"))).toBe(
-        true,
-      );
-    }
+    expect(result.ok).toBe(true);
   });
 });

@@ -44,7 +44,7 @@ describe("first-take CLI validate", () => {
     writeFileSync(
       manifestPath,
       JSON.stringify({
-        schemaVersion: 3,
+        schemaVersion: 4,
         slug: "bad-audio",
         title: "Bad",
         fps: 30,
@@ -52,11 +52,11 @@ describe("first-take CLI validate", () => {
         tracks: [
           {
             id: "main",
-            scenes: [
+            clips: [
               {
                 id: "01",
                 title: "A",
-                visualType: "component",
+                type: "component",
                 component: "a.tsx",
                 durationInFrames: 10,
                 props: { bed: "missing.mp3" },

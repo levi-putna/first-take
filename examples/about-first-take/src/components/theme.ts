@@ -12,6 +12,10 @@ export const theme = {
   plumMid: "#3D0F28",
   inkMuted: "#9A6480",
   border: "#E5D4DD",
+  danger: "#C44B47",
+  dangerSoft: "#F5E0DE",
+  warning: "#A8651A",
+  warningSoft: "#F8ECDC",
   fontDisplay:
     '"Radio Canada Big", "Avenir Next", "Segoe UI", system-ui, sans-serif',
   fontBody: 'Inter, "Avenir Next", system-ui, sans-serif',

@@ -643,43 +643,47 @@ structure guide first):
    parallel chrome. Note kit ids in `visualNotes` or a `kitComponents`
    array. Production-only components are for episode-unique motion graphics
    the kit cannot express yet.
-4. For **every** scene, decide `visualType`:
-   - `component` (default) - a Remotion component built in Gate 6. Prefer
-     this whenever the scene can plausibly be drawn in code (UI mockups,
+4. For **every** beat, decide clip `type` for the First Take `video.json`
+   (and record the same in the planning table):
+   - `component` (default) - a React module built in Gate 6. Prefer
+     this whenever the beat can plausibly be drawn in code (UI mockups,
      text, diagrams, icons, motion graphics). Prefer kit building blocks
-     inside that component.
-   - `generated-video` - a Veo-generated clip via AI Gateway. Only propose
-     this where a code-drawn scene genuinely can't deliver the shot (e.g. a
-     photoreal establishing moment, an abstract/organic visual metaphor
-     that would look worse as a mockup). **Requires `AI_GATEWAY_API_KEY`**
-     (see Prerequisites) - if it wasn't set per the Gate 0 check, don't
-     propose this option; use `component` (or, if the user can supply
-     footage, `real-video`) instead.
-   - `real-video` - real, user-supplied footage. Only propose this for a
-     brief intro/outro moment (e.g. a logo sting, a live product hero shot
-     the user already has) - **never** as the primary explanatory content,
-     and never invent/source real footage yourself.
-5. **If any scene proposes `generated-video` or `real-video`, flag it
+     inside that component. Put the module under `src/scenes/*.tsx` and
+     register it on `tracks[].clips` with `type: "component"`.
+   - `scene` - a nested timeline (`tracks` of clips) you can step into in
+     preview. Use when one beat needs its own multi-track layout (e.g.
+     splash with logo + SFX). The scene itself is JSON, not a `.tsx` file.
+   - Real or generated **footage** is **not** a clip `type`. Embed it
+     inside a `component` via `first-take/media` `<Video />`. Only propose
+     Veo / user footage where a code-drawn beat genuinely cannot deliver
+     the shot. **Veo requires `AI_GATEWAY_API_KEY`** (see Prerequisites) -
+     if it wasn't set per the Gate 0 check, don't propose generated
+     footage; use `component` (or, if the user can supply footage, a
+     component wrapping `<Video />`) instead. Real footage is only for a
+     brief intro/outro moment - **never** as the primary explanatory
+     content, and never invent/source real footage yourself.
+5. **If any beat proposes generated or real footage inside a component, flag it
    explicitly and separately in this gate's presentation** - don't bury it
-   in the scene table. Call out per flagged scene: why a component won't
-   work, the estimated cost/time impact (generated video costs money and
-   takes minutes per clip - see [references/video-image-generation.md](references/video-image-generation.md)),
-   and for `real-video`, exactly what file the user needs to provide. If a
-   `generated-video` beat needs to span longer than one Veo clip's fixed
+   in the scene table. Call out per flagged beat: why a pure graphics
+   component won't work, the estimated cost/time impact (generated video
+   costs money and takes minutes per clip - see [references/video-image-generation.md](references/video-image-generation.md)),
+   and for real footage, exactly what file the user needs to provide. If a
+   generated-footage beat needs to span longer than one Veo clip's fixed
    duration (4/6/8s - see [references/video-image-generation.md](references/video-image-generation.md)),
    plan **multiple clips end-to-end** for that beat rather than one
    artificially stretched clip, and fold the extra generation(s) into the
-   cost/time call-out. **The user must explicitly approve each flagged scene
+   cost/time call-out. **The user must explicitly approve each flagged beat
    before Gate 6 acts on it** - approving the scene plan as a whole is not
    sufficient if these weren't individually called out.
-6. Write `scenes.json`. Per scene:
+6. Write `scenes.json` (planning) and map it to First Take `video.json`
+   (`schemaVersion` 4, `tracks[].clips`). Per component clip:
 
    ```json
    {
      "id": "03",
      "title": "Problem - tabbing blind",
-     "visualType": "component",
-     "component": "scenes/03-TabbingBlind.tsx",
+     "type": "component",
+     "component": "src/scenes/03-TabbingBlind.tsx",
      "kitComponents": ["Background", "Callout"],
      "narration": "You hit Tab. Then Tab again. Nothing highlights.",
      "keyPoint": "The one idea this scene must land - nameable in ~1 second",
@@ -689,20 +693,21 @@ structure guide first):
    }
    ```
 
-   For a flagged `generated-video` or `real-video` scene, add a
-   `videoSource` object instead of (or alongside, for a fallback) a
-   `component` path:
+   For a flagged footage beat, keep `type: "component"` and put a
+   `videoSource` object in planning notes (or props) so Gate 6 wraps
+   `<Video />` inside the module:
 
    ```json
    {
      "id": "01",
      "title": "Cold open - logo sting",
-     "visualType": "real-video",
+     "type": "component",
+     "component": "src/scenes/01-LogoSting.tsx",
      "narration": "",
      "keyPoint": "Brand recognition, wordless",
      "videoSource": {
        "type": "real",
-       "sourceFile": "public/video/{slug}/source/logo-sting.mp4",
+       "sourceFile": "assets/clips/logo-sting.mp4",
        "mute": false,
        "approvedAt": "Gate 3"
      },
@@ -714,7 +719,8 @@ structure guide first):
    {
      "id": "02",
      "title": "Abstract data flow",
-     "visualType": "generated-video",
+     "type": "component",
+     "component": "src/scenes/02-DataFlow.tsx",
      "narration": "Every request flows through one place.",
      "keyPoint": "Centralised routing, shown abstractly",
      "videoSource": {
@@ -783,9 +789,9 @@ structure guide first):
    tell the user - especially if newly past ~5 minutes for ElevenLabs cost.
    Only cut if you are removing non-essential support, never must-land, to
    protect an early time guess. Don't pad filler to hit a number either.
-10. **Present the scene table** (id, visualType, title, keyPoint, one-line
+10. **Present the scene table** (id, type, title, keyPoint, one-line
     narration excerpt, kit vs production components) **and the flagged
-    real/generated-video call-outs from step 5 separately, requiring
+    real/generated-footage call-outs from step 5 separately, requiring
     explicit approval**. For a feature walkthrough, also call out the
     reconstructed source screen and the planned zoom beats in one short
     list. **End with the gate status block. Wait.**
@@ -930,7 +936,7 @@ Read it before this gate; it is not optional prep.
    back into `scenes.json` for every **component** scene (add a small
    lead-out, e.g. 3-5 frames, so a scene doesn't cut the instant speech
    stops - don't add lead-in, the next scene's audio is already playing).
-   For `generated-video`/`real-video` scenes, `durationInFrames` instead
+   For footage-backed component clips, `durationInFrames` instead
    comes from the clip's actual length (fixed at 4/6/8s for Veo, or the
    trimmed length of a real clip) - if a wordless video scene sits between
    two narrated scenes, its duration is just the clip length, not derived
@@ -962,10 +968,12 @@ Read it before this gate; it is not optional prep.
 
 ### Gate 6 - Scenes built
 
-Build each scene under `scenes/` (or generate/place its clip), in order,
-per its `visualType` from Gate 3.
+Build each beat under `src/scenes/` (or generate/place its footage), in order,
+per its clip `type` from Gate 3. Register leaves on First Take `video.json`
+`tracks[].clips` (`schemaVersion` 4). Nested `type: "scene"` clips get nested
+`tracks` in JSON — no extra React file for the nest itself.
 
-**`component` scenes:**
+**`component` clips:**
 
 1. Each component imports what it needs from `remotion/shared/` (kit) and
    the production `shared/theme.ts` / `shared/*.tsx` - never redefines a
@@ -1012,7 +1020,7 @@ per its `visualType` from Gate 3.
    screenshot pan).
    Fix the component and re-render the still if it fails.
 
-**`generated-video` scenes (only if approved at Gate 3):**
+**`generated-footage` component clips (only if approved at Gate 3):**
 
 1. Call the video-generation model per
    [references/video-image-generation.md](references/video-image-generation.md)
@@ -1041,7 +1049,7 @@ per its `visualType` from Gate 3.
    flagging the retry to the user if the first one is fundamentally wrong
    for the brief (return to Gate 3 instead).
 
-**`real-video` scenes (only if approved at Gate 3):**
+**`real-footage` component clips (only if approved at Gate 3):**
 
 1. Confirm the user has placed their file at
    `public/video/{slug}/source/{name}.mp4` (ask if it's missing - never

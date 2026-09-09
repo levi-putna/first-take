@@ -96,16 +96,16 @@ describe("scaffoldVideoProject", () => {
       schemaVersion: number;
       tracks: Array<{
         id: string;
-        scenes: Array<{ props?: { src?: string } }>;
+        clips: Array<{ props?: { src?: string } }>;
       }>;
     };
-    expect(raw.schemaVersion).toBe(3);
+    expect(raw.schemaVersion).toBe(4);
     expect(raw.tracks.map((track) => track.id)).toEqual([
       "visual",
       "visual-b",
       "bed",
     ]);
-    expect(raw.tracks[2]?.scenes[0]?.props?.src).toBe(
+    expect(raw.tracks[2]?.clips[0]?.props?.src).toBe(
       "assets/audio/bed-loop.mp3",
     );
   });

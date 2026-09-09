@@ -24,7 +24,7 @@ This is the single most important rule inherited from Remotion.
 | Property | Meaning |
 |----------|---------|
 | `fps` | Frames per second (typical: 30) |
-| `durationInFrames` | Length of a composition or scene in frames |
+| `durationInFrames` | Length of a composition or clip in frames |
 | `frame` | Current index; first frame is `0`, last is `durationInFrames - 1` |
 | Seconds | `frame / fps` (and `seconds * fps` when converting from audio) |
 
@@ -60,7 +60,11 @@ These look fine in a browser tab but break frame-accurate capture:
 - Video config (`fps`, dimensions, duration)
 - Pure helpers: `interpolate`, easing, spring-from-frame
 
-## 4. Layer model: Component → Scene → Video
+## 4. Layer model: Video → Track → Clip → Component | Scene
+
+A **track** holds **clips**. A clip is a **component** or a **scene**. A **scene** is a nested timeline (tracks of clips) you can step into. Double-click a scene to edit its tracks; double-click a component to isolate it.
+
+`src/scenes/*.tsx` remains the folder for **component** modules. A scene is JSON.
 
 First Take splits Remotion's flat "composition" idea into explicit layers:
 
@@ -72,34 +76,36 @@ First Take splits Remotion's flat "composition" idea into explicit layers:
 │  Track                                                  │
 │  stacked lane; index 0 paints on the bottom             │
 ├─────────────────────────────────────────────────────────┤
-│  Scene                                                  │
-│  duration, gap, props, which component                  │
-├─────────────────────────────────────────────────────────┤
-│  Component (pure React)                                 │
-│  props in → frame-driven visual (and optional Audio)    │
-└─────────────────────────────────────────────────────────┘
+│  Clip                                                   │
+│  duration, gap, props; type = component | scene         │
+├──────────────────────┬──────────────────────────────────┤
+│  Component (React)   │  Scene (nested JSON timeline)    │
+│  module path →       │  tracks[] of clips; step-in      │
+│  frame-driven pixels │                                  │
+└──────────────────────┴──────────────────────────────────┘
 ```
 
 ### Component
 
-- A normal React component.
-- Receives **props** (copy, mock data, theme tokens, motion knobs).
-- Reads **local frame** (relative to when this component's sequence starts) to drive animation.
-- Can be mounted alone in a preview / Storybook-style harness with different props; changing props restarts the animation - that is intentional.
-- Must not hardcode "I am scene 3 of video X".
+- A normal React component (default export from a `.tsx` module).
+- Receives **props** (copy, mock data, theme tokens, motion knobs) — including props cascaded from ancestor scenes.
+- Reads **local frame** (relative to when this clip's sequence starts) to drive animation.
+- Double-click in preview to **isolate** it on a local clock; changing props restarts the animation — that is intentional.
+- Must not hardcode "I am clip 3 of video X".
 
 ### Scene
 
-- Selects one or more components and supplies **scene-specific data**.
-- Owns (or inherits) `durationInFrames` for that beat.
-- Corresponds to one spoken beat in an explainer (see timing doc).
-- May be `component`, or later `generated-video` / `real-video` wrappers for clips.
+- A clip with `type: "scene"`: a **nested timeline** (`tracks` of clips), not a React file.
+- Owns `durationInFrames` for that nest on the parent track.
+- Supplies props that cascade into nested component clips (leaf props win).
+- Double-click in preview to **step into** its tracks (nest colour on the parent timeline).
 
 ### Video
 
 - Described by a **JSON file** (the single source of timeline truth).
-- Lists scenes in order, transitions between them, formats (16:9, 9:16, …), and **overarching assets** (narration track, intro jingle, soft bed).
-- Total duration is computed from scenes, transition overlaps, and lead-in - not guessed at render time.
+- Lists root tracks of clips, formats (16:9, 9:16, …), and registers component modules for leaf clips.
+- Beds, narration, and jingles are ordinary **component** clips that mount `<Audio>` (see timing doc).
+- Total duration is the longest root track — not guessed at render time.
 
 ## 5. Relative time (sequences)
 
@@ -113,7 +119,7 @@ localFrame = globalFrame - from
 
 That lets reusable components always animate from local `0`, regardless of where they sit in the video - the same idea as Remotion's `<Sequence>` resetting `useCurrentFrame()` ([docs](https://www.remotion.dev/docs/use-current-frame)).
 
-Scenes are typically sequences in series (back-to-back). Transitions may **overlap** two scenes for N frames, which shortens total duration by N relative to a naive sum.
+Clips on one track are typically sequences in series (back-to-back). Cross-track blends **overlap** two clips in time; same-lane overlap is forbidden. Nested scenes reset local time for everything inside the nest.
 
 ## 6. Interpolation and springs
 
@@ -163,15 +169,15 @@ Preview can feel real-time; **render correctness still depends only on the frame
 
 ## 10. Continuity by structure, not by prompt
 
-For explainers, recurring visuals (background, chrome, cards) live in **shared components** imported by many scenes. Continuity is structural: one component, many props - not "describe the same desk again hoping the model matches".
+For explainers, recurring visuals (background, chrome, cards) live in **shared components** imported by many component modules. Continuity is structural: one component, many props — not "describe the same desk again hoping the model matches".
 
 That principle comes from the explainer skill and fits naturally with a React video engine.
 
 ## Summary checklist for authors
 
 - [ ] Every animated value comes from the current frame (or a pure function of it)
-- [ ] Components are prop-driven and previewable in isolation
-- [ ] Scenes supply data + duration; they do not reinvent shared chrome
-- [ ] Video JSON owns order, transitions, formats, and global audio
-- [ ] Seconds × fps for portable timing; speech alignment owns narrated scene lengths
+- [ ] Components are prop-driven and isolatable; scenes are JSON nests you step into
+- [ ] Scene nests supply shared props + duration; component modules hold the pixels
+- [ ] Video JSON owns order, formats, and which clips mount audio
+- [ ] Seconds × fps for portable timing; speech alignment owns narrated clip lengths
 - [ ] No CSS / wall-clock animation for motion that must survive render

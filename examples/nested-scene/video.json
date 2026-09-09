@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 4,
+  "slug": "nested-scene",
+  "title": "Nested Scene",
+  "fps": 30,
+  "formats": [
+    {
+      "id": "16x9",
+      "aspectRatio": "16:9",
+      "width": 640,
+      "height": 360
+    }
+  ],
+  "assetsRoot": ".",
+  "tracks": [
+    {
+      "id": "visual",
+      "title": "Visual",
+      "clips": [
+        {
+          "id": "welcome",
+          "title": "Welcome",
+          "type": "scene",
+          "durationInFrames": 90,
+          "props": {
+            "label": "First Take",
+            "volumePercent": 70
+          },
+          "tracks": [
+            {
+              "id": "background",
+              "title": "Background",
+              "clips": [
+                {
+                  "id": "welcome-field",
+                  "title": "Brand field",
+                  "type": "component",
+                  "component": "src/scenes/Field.tsx",
+                  "durationInFrames": 90
+                }
+              ]
+            },
+            {
+              "id": "logo",
+              "title": "Logo",
+              "clips": [
+                {
+                  "id": "welcome-lockup",
+                  "title": "Lockup",
+                  "type": "component",
+                  "component": "src/scenes/Lockup.tsx",
+                  "durationInFrames": 90
+                }
+              ]
+            },
+            {
+              "id": "audio",
+              "title": "Audio",
+              "clips": [
+                {
+                  "id": "sfx-a",
+                  "title": "Hit A",
+                  "type": "component",
+                  "component": "src/scenes/Hit.tsx",
+                  "props": {
+                    "src": "assets/audio/click.mp3"
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 15
+                },
+                {
+                  "id": "sfx-b",
+                  "title": "Hit B",
+                  "type": "component",
+                  "component": "src/scenes/Hit.tsx",
+                  "props": {
+                    "src": "assets/audio/click.mp3"
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 15
+                },
+                {
+                  "id": "sfx-c",
+                  "title": "Hit C",
+                  "type": "component",
+                  "component": "src/scenes/Hit.tsx",
+                  "props": {
+                    "src": "assets/audio/click.mp3"
+                  },
+                  "durationInFrames": 15,
+                  "gapBeforeFrames": 15
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "hold",
+          "title": "Hold",
+          "type": "component",
+          "component": "src/scenes/Hold.tsx",
+          "props": {
+            "headline": "Next beat"
+          },
+          "durationInFrames": 60
+        }
+      ]
+    }
+  ]
+}

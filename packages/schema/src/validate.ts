@@ -1,14 +1,18 @@
 import fs from "node:fs";
 import { videoManifestSchema, type VideoManifest } from "./manifest.js";
-import { listScenes, validateUniqueSceneIds } from "./duration.js";
-import { assertAssetsExist } from "./assets.js";
+import {
+  listClips,
+  validateSceneDurations,
+  validateUniqueClipIds,
+} from "./duration.js";
+import { assertAssetsExist, clipHasScenesKey } from "./assets.js";
 
 export type ValidateVideoResult =
   | { ok: true; manifest: VideoManifest }
   | { ok: false; errors: string[] };
 
 /**
- * Detect legacy schemaVersion 2 or transitionIn fields in raw JSON.
+ * Detect legacy schema versions and removed fields in raw JSON.
  */
 function legacyManifestErrors(raw: unknown): string[] {
   const errors: string[] = [];
@@ -17,27 +21,41 @@ function legacyManifestErrors(raw: unknown): string[] {
   const root = raw as Record<string, unknown>;
   if (root.schemaVersion === 2) {
     errors.push(
-      'schemaVersion 2 is no longer supported. Bump to 3 and remove transitionIn from scenes. Use overlapping tracks and in-scene fades instead.',
+      'schemaVersion 2 is no longer supported. Bump to 4, rename tracks[].scenes to tracks[].clips, set type: "component", and remove transitionIn. Use overlapping tracks and in-scene fades instead.',
+    );
+  }
+  if (root.schemaVersion === 3) {
+    errors.push(
+      'schemaVersion 3 is no longer supported. Bump to 4: rename tracks[].scenes to tracks[].clips, replace visualType with type ("component" or "scene"), and drop visualType.',
     );
   }
 
-  const tracks = root.tracks;
-  if (!Array.isArray(tracks)) return errors;
-
-  for (const track of tracks) {
-    if (typeof track !== "object" || track === null) continue;
-    const scenes = (track as Record<string, unknown>).scenes;
-    if (!Array.isArray(scenes)) continue;
-    for (const scene of scenes) {
-      if (typeof scene !== "object" || scene === null) continue;
-      const sceneObj = scene as Record<string, unknown>;
-      if ("transitionIn" in sceneObj) {
-        errors.push(
-          `Scene "${String(sceneObj.id ?? "?")}" has transitionIn, which was removed in schemaVersion 3. Use overlapping tracks and fade motion inside the scene component.`,
-        );
-      }
-    }
+  if (clipHasScenesKey(root.tracks)) {
+    errors.push(
+      'tracks[].scenes was renamed to tracks[].clips in schemaVersion 4. Nested scenes use type: "scene" with their own tracks.',
+    );
   }
+
+  const walk = (value: unknown): void => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if ("transitionIn" in record) {
+      errors.push(
+        `Clip "${String(record.id ?? "?")}" has transitionIn, which was removed in schemaVersion 3. Use overlapping tracks and fade motion inside the component.`,
+      );
+    }
+    if ("visualType" in record) {
+      errors.push(
+        `Clip "${String(record.id ?? "?")}" has visualType, which was replaced by type in schemaVersion 4 (use "component" or "scene").`,
+      );
+    }
+    for (const item of Object.values(record)) walk(item);
+  };
+  walk(root.tracks);
 
   return errors;
 }
@@ -82,22 +100,21 @@ export function validateVideoFile({
   }
 
   const manifest = parsed.data;
-  errors.push(...validateUniqueSceneIds(manifest));
+  errors.push(...validateUniqueClipIds(manifest));
+  errors.push(...validateSceneDurations(manifest));
 
-  if (!manifest.tracks.some((track) => track.scenes.length > 0)) {
-    errors.push("At least one track must contain a scene");
+  if (!manifest.tracks.some((track) => track.clips.length > 0)) {
+    errors.push("At least one track must contain a clip");
   }
 
   if (checkAssets) {
     errors.push(...assertAssetsExist({ manifest, manifestPath }));
   }
 
-  // Non-component visual types are reserved but not implemented in MVP
-  for (const scene of listScenes(manifest)) {
-    if (scene.visualType !== "component") {
-      errors.push(
-        `Scene "${scene.id}" visualType "${scene.visualType}" is not supported in MVP (use "component")`,
-      );
+  // Ensure every root clip is a supported type (component or scene).
+  for (const clip of listClips(manifest)) {
+    if (clip.type !== "component" && clip.type !== "scene") {
+      errors.push(`Clip "${(clip as { id: string }).id}" has unsupported type`);
     }
   }
 

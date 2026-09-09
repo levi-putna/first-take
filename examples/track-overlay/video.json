@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "slug": "track-overlay",
   "title": "Track Overlay",
   "fps": 30,
@@ -22,63 +22,63 @@
     {
       "id": "background",
       "title": "Background",
-      "scenes": [
+      "clips": [
         {
           "id": "bg",
           "title": "Background",
-          "visualType": "component",
           "component": "src/scenes/Background.tsx",
           "props": {
             "label": "Full-length background"
           },
-          "durationInFrames": 240
+          "durationInFrames": 240,
+          "type": "component"
         }
       ]
     },
     {
       "id": "overlay",
       "title": "Overlay",
-      "scenes": [
+      "clips": [
         {
           "id": "title-a",
           "title": "Lower third A",
-          "visualType": "component",
           "component": "src/scenes/OverlayA.tsx",
           "props": {
             "headline": "First callout",
             "detail": "Fades in over empty track after a gap."
           },
           "durationInFrames": 60,
-          "gapBeforeFrames": 20
+          "gapBeforeFrames": 20,
+          "type": "component"
         },
         {
           "id": "title-b",
           "title": "Lower third B",
-          "visualType": "component",
           "component": "src/scenes/OverlayB.tsx",
           "props": {
             "headline": "Second callout",
             "detail": "Another gap, then this overlay."
           },
           "durationInFrames": 80,
-          "gapBeforeFrames": 40
+          "gapBeforeFrames": 40,
+          "type": "component"
         }
       ]
     },
     {
       "id": "badge",
       "title": "Badge",
-      "scenes": [
+      "clips": [
         {
           "id": "badge",
           "title": "Corner badge",
-          "visualType": "component",
           "component": "src/scenes/Badge.tsx",
           "props": {
             "label": "LIVE"
           },
           "durationInFrames": 120,
-          "gapBeforeFrames": 50
+          "gapBeforeFrames": 50,
+          "type": "component"
         }
       ]
     }

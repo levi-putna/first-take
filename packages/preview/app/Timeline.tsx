@@ -34,6 +34,7 @@ import {
 import type { TimelineClip, TimelineLane } from "./timelineModel";
 import type { SceneAudioClip } from "../src/scene-audio-parse";
 import { ClipWaveform } from "./ClipWaveform";
+import { ClipContextMenu } from "./ClipContextMenu";
 import {
   clampPixelsPerFrame,
   defaultPixelsPerFrame,
@@ -48,6 +49,12 @@ import {
   viewportFromScroll,
   type TimelineViewport,
 } from "./timelineZoom";
+import {
+  ROOT_FOCUS_PATH_KEY,
+  recallPixelsPerFrame,
+  rememberPixelsPerFrame,
+  type TimelineZoomByFocusPath,
+} from "./focusPath";
 import { moveIndex, snapStartFrame, targetIndexFromDelta } from "./timelineEdit";
 import {
   clampLabelColumnWidth,
@@ -114,10 +121,16 @@ export function Timeline({
   onSelectTrack,
   onIsolateScene,
   isolated,
+  focused = false,
+  focusTitles = [],
+  zoomMemoryKey = ROOT_FOCUS_PATH_KEY,
+  projectKey = "",
   onBack,
   editable = false,
   onMoveScene,
   onTrimScene,
+  onDuplicateScene,
+  onDeleteScene,
   dropTargetTrackId = null,
   onDropTargetTrackChange,
   onAddTrack,
@@ -147,6 +160,17 @@ export function Timeline({
   onSelectTrack: (trackId: string) => void;
   onIsolateScene: (sceneId: string) => void;
   isolated: boolean;
+  /** True when the timeline is stepped into a nested scene. */
+  focused?: boolean;
+  /** Titles from root down for the focus breadcrumb. */
+  focusTitles?: string[];
+  /**
+   * Zoom-memory slot for the current nest / isolate context
+   * (`root`, `welcome`, `welcome::isolate:lockup`).
+   */
+  zoomMemoryKey?: string;
+  /** Clears zoom memory when the open project changes (usually the slug). */
+  projectKey?: string;
   onBack: () => void;
   editable?: boolean;
   onMoveScene?: (args: {
@@ -158,6 +182,8 @@ export function Timeline({
     sceneId: string;
     durationInFrames: number;
   }) => void;
+  onDuplicateScene?: (args: { sceneId: string }) => void;
+  onDeleteScene?: (args: { sceneId: string }) => void;
   dropTargetTrackId?: string | null;
   onDropTargetTrackChange?: (trackId: string | null) => void;
   onAddTrack?: () => void;
@@ -178,6 +204,9 @@ export function Timeline({
   const laneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const applyingFocusRef = useRef(false);
   const didInitZoomRef = useRef(false);
+  const zoomByFocusPathRef = useRef<TimelineZoomByFocusPath>({});
+  const zoomMemoryKeyRef = useRef(zoomMemoryKey);
+  const projectKeyRef = useRef(projectKey);
   const applyZoomRef = useRef<
     (args: {
       nextPpf: number;
@@ -225,8 +254,20 @@ export function Timeline({
   const [trackOrderPreview, setTrackOrderPreview] = useState<string[] | null>(
     null,
   );
+  const [clipMenu, setClipMenu] = useState<{
+    sceneId: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const canReorderTracks = editable && !isolated && lanes.length > 1;
+  const clipCount = lanes.reduce((count, lane) => count + lane.clips.length, 0);
+  const canDeleteClip = clipCount > 1;
+  const canGoBack = isolated || focused;
+  const breadcrumb =
+    focusTitles.length > 0
+      ? ["Video", ...focusTitles].join(" / ")
+      : null;
   const [labelWidth, setLabelWidth] = useState(
     () =>
       readStoredLabelColumnWidth() ??
@@ -424,12 +465,6 @@ export function Timeline({
       }),
     });
   }
-  const prevIsolatedRef = useRef(isolated);
-  useLayoutEffect(() => {
-    if (prevIsolatedRef.current === isolated) return;
-    prevIsolatedRef.current = isolated;
-    didInitZoomRef.current = false;
-  }, [isolated]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -455,9 +490,55 @@ export function Timeline({
     };
   }, [syncScrollMetrics]);
 
-  // Initialise default zoom once, then keep ppf inside duration-aware clamps.
+  // Initialise default zoom once, restore per focus path, then keep ppf clamped.
   useLayoutEffect(() => {
     if (trackWidth <= 0) return;
+
+    // New project: drop nest zoom memory and re-fit.
+    if (projectKeyRef.current !== projectKey) {
+      projectKeyRef.current = projectKey;
+      zoomByFocusPathRef.current = {};
+      zoomMemoryKeyRef.current = zoomMemoryKey;
+      didInitZoomRef.current = true;
+      setPixelsPerFrame(
+        defaultPixelsPerFrame({
+          trackWidth,
+          durationInFrames,
+          fps,
+        }),
+      );
+      return;
+    }
+
+    // Stepping in/out (or isolate): remember the leaving zoom, restore the next.
+    if (zoomMemoryKeyRef.current !== zoomMemoryKey) {
+      zoomByFocusPathRef.current = rememberPixelsPerFrame({
+        memory: zoomByFocusPathRef.current,
+        memoryKey: zoomMemoryKeyRef.current,
+        pixelsPerFrame: pixelsPerFrameRef.current,
+      });
+      zoomMemoryKeyRef.current = zoomMemoryKey;
+      const remembered = recallPixelsPerFrame({
+        memory: zoomByFocusPathRef.current,
+        memoryKey: zoomMemoryKey,
+      });
+      didInitZoomRef.current = true;
+      setPixelsPerFrame(
+        remembered != null
+          ? clampPixelsPerFrame({
+              pixelsPerFrame: remembered,
+              trackWidth,
+              durationInFrames,
+              fps,
+            })
+          : defaultPixelsPerFrame({
+              trackWidth,
+              durationInFrames,
+              fps,
+            }),
+      );
+      return;
+    }
 
     if (!didInitZoomRef.current) {
       didInitZoomRef.current = true;
@@ -480,7 +561,14 @@ export function Timeline({
     if (Math.abs(clamped - pixelsPerFrame) > 0.0005) {
       setPixelsPerFrame(clamped);
     }
-  }, [durationInFrames, fps, pixelsPerFrame, trackWidth, isolated]);
+  }, [
+    durationInFrames,
+    fps,
+    pixelsPerFrame,
+    trackWidth,
+    zoomMemoryKey,
+    projectKey,
+  ]);
 
   const viewport: TimelineViewport =
     trackWidth > 0
@@ -829,6 +917,7 @@ export function Timeline({
     mode: ClipDragMode;
   }) {
     if (!editable) return;
+    if (event.button !== 0 || event.ctrlKey) return;
     if (trackReorderRef.current) return;
     if (
       isClipTooSmall({
@@ -860,6 +949,7 @@ export function Timeline({
       pendingScroll: null,
       pointerId: event.pointerId,
     };
+    setClipMenu(null);
   }
 
   /**
@@ -1130,11 +1220,9 @@ export function Timeline({
   function renderClip({
     clip,
     lane,
-    laneIndex,
   }: {
     clip: TimelineClip;
     lane: TimelineLane;
-    laneIndex: number;
   }) {
     const isPreview =
       clipPreview?.sceneId === clip.sceneId &&
@@ -1146,6 +1234,7 @@ export function Timeline({
     const isDragging =
       clipDragRef.current?.sceneId === clip.sceneId && isPreview;
     const audioClips = sceneAudio[clip.sceneId] ?? [];
+    const hasAudio = audioClips.length > 0;
     const clipWidth = duration * pixelsPerFrame;
     const isTooSmall = isClipTooSmall({
       durationInFrames: duration,
@@ -1155,24 +1244,39 @@ export function Timeline({
     return (
       <div
         key={clip.key}
-        className={`sb-clip-wrap${selectedSceneId === clip.sceneId ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""}${isAltLane({ laneIndex }) ? " is-alt" : ""}`}
+        className={`sb-clip-wrap${selectedSceneId === clip.sceneId ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""}${clipKindClass({ type: clip.type, hasAudio })}`}
         style={{
           left: startFrame * pixelsPerFrame,
           width: clipWidth,
+        }}
+        onContextMenu={(event) => {
+          if (!editable) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onSelectScene(clip.sceneId);
+          setClipMenu({
+            sceneId: clip.sceneId,
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
       >
         <button
           type="button"
           className="sb-clip"
           style={{
-            background: isTooSmall ? "var(--scene-locked)" : clipTone(laneIndex),
+            background: isTooSmall
+              ? "var(--scene-locked)"
+              : clipTone({ type: clip.type, hasAudio }),
           }}
           title={
             isTooSmall
               ? `${clip.title} · zoom in to edit`
-              : audioClips.length > 0
-                ? `${clip.title} · ${duration}f · audio`
-                : `${clip.title} · ${duration}f`
+              : clip.type === "scene"
+                ? `${clip.title} · Scene · double-click to edit tracks`
+                : audioClips.length > 0
+                  ? `${clip.title} · ${duration}f · audio`
+                  : `${clip.title} · ${duration}f`
           }
           onPointerDown={(event) => {
             if (isTooSmall) return;
@@ -1193,6 +1297,7 @@ export function Timeline({
           onDoubleClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            setClipMenu(null);
             onIsolateScene(clip.sceneId);
           }}
         >
@@ -1227,15 +1332,25 @@ export function Timeline({
       {/* Transport: play controls, centred snap toggle, undo */}
       <div className="sb-transport">
         <div className="sb-transport-start">
-          {isolated ? (
+          {canGoBack ? (
             <button
               type="button"
               className="sb-icon-btn"
-              aria-label="Back to full timeline"
+              aria-label={
+                isolated
+                  ? "Back to timeline"
+                  : "Step out of scene"
+              }
+              title={breadcrumb ?? undefined}
               onClick={onBack}
             >
               <ArrowLeft size={16} />
             </button>
+          ) : null}
+          {breadcrumb && !isolated ? (
+            <span className="sb-focus-crumb" title={breadcrumb}>
+              {breadcrumb}
+            </span>
           ) : null}
           <button
             type="button"
@@ -1386,12 +1501,11 @@ export function Timeline({
           >
             {/* Track titles sit left of the scrollport; grip only when reorderable */}
             <div className="sb-timeline-labels" style={{ width: labelWidth }}>
-              {displayLanes.map((lane, laneIndex) => {
+              {displayLanes.map((lane) => {
                 const isCurrent = selectedTrackId === lane.trackId;
                 const isDropTarget = dropTargetTrackId === lane.trackId;
                 const isReordering = reorderingTrackId === lane.trackId;
-                const isAlt = isAltLane({ laneIndex });
-                const rowClass = `sb-timeline-label-row${canReorderTracks ? " has-reorder" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}${isAlt ? " is-alt" : ""}`;
+                const rowClass = `sb-timeline-label-row${canReorderTracks ? " has-reorder" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}`;
 
                 return (
                   <div key={lane.trackId} className={rowClass}>
@@ -1470,19 +1584,17 @@ export function Timeline({
                 className="sb-timeline-stack"
                 style={{ width: contentWidth }}
               >
-                {displayLanes.map((lane, laneIndex) => (
+                {displayLanes.map((lane) => (
                   <div
                     key={lane.trackId}
                     ref={(node) => {
                       if (node) laneRefs.current.set(lane.trackId, node);
                       else laneRefs.current.delete(lane.trackId);
                     }}
-                    className={`sb-lane${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}${isAltLane({ laneIndex }) ? " is-alt" : ""}`}
+                    className={`sb-lane${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}`}
                     data-track-id={lane.trackId}
                   >
-                    {lane.clips.map((clip) =>
-                      renderClip({ clip, lane, laneIndex }),
-                    )}
+                    {lane.clips.map((clip) => renderClip({ clip, lane }))}
                   </div>
                 ))}
 
@@ -1530,22 +1642,55 @@ export function Timeline({
           />
         </div>
       </div>
+      {editable && clipMenu ? (
+        <ClipContextMenu
+          x={clipMenu.x}
+          y={clipMenu.y}
+          canDelete={canDeleteClip}
+          onDuplicate={() => {
+            onDuplicateScene?.({ sceneId: clipMenu.sceneId });
+            setClipMenu(null);
+          }}
+          onDelete={() => {
+            if (!canDeleteClip) return;
+            onDeleteScene?.({ sceneId: clipMenu.sceneId });
+            setClipMenu(null);
+          }}
+          onClose={() => setClipMenu(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
 /**
- * Whether this lane uses the high-contrast magenta-soft alt colour.
+ * Clip wrap modifier from kind: nest, audio, then default.
  */
-function isAltLane({ laneIndex }: { laneIndex: number }): boolean {
-  return laneIndex % 2 === 1;
+function clipKindClass({
+  type,
+  hasAudio,
+}: {
+  type: TimelineClip["type"];
+  hasAudio: boolean;
+}): string {
+  if (type === "scene") return " is-scene";
+  if (hasAudio) return " is-audio";
+  return "";
 }
 
 /**
- * Alternating clip fills: dark plum-magenta, then magenta-soft.
+ * Clip fill from kind: nest magenta, audio light, then default dark purple.
  */
-function clipTone(laneIndex: number): string {
-  return isAltLane({ laneIndex }) ? "var(--scene-b)" : "var(--scene-a)";
+function clipTone({
+  type,
+  hasAudio,
+}: {
+  type: TimelineClip["type"];
+  hasAudio: boolean;
+}): string {
+  if (type === "scene") return "var(--clip-scene)";
+  if (hasAudio) return "var(--scene-b)";
+  return "var(--scene-a)";
 }
 
 /**

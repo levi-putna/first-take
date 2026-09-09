@@ -4,12 +4,16 @@
 
 When the **render target is First Take** (`video.json` / this engine), do **not**
 write Remotion `seriesAudio.ts`, root `seriesAudio`, or `leadIn`. Map the mix
-to `tracks[]` and in-scene `<Audio>`:
+to `tracks[].clips` and in-scene `<Audio>` (`schemaVersion` 4):
 
-- Opening bumper → a visual scene (jingle as a prop + `<Audio>` on that scene)
-- Looping bed + narration → a spanning transparent scene on an audio track
+A **track** holds **clips**. Beds and mix layers are ordinary **component**
+clips that mount `<Audio>`:
+
+- Opening bumper → a visual **component** clip (jingle as a prop + `<Audio>` on that module), or a `type: "scene"` nest if the bumper needs its own tracks
+- Looping bed + narration → a spanning transparent **component** clip on an audio track
   (`durationInFrames` = video length; narration uses `startFromFrame`)
-- See [`examples/hello-explainer`](../../../../examples/hello-explainer/README.md) and
+- See [`examples/hello-explainer`](../../../../examples/hello-explainer/README.md),
+  [`examples/nested-scene`](../../../../examples/nested-scene/README.md), and
   [`.doc/04-timing-and-audio.md`](../../../../.doc/04-timing-and-audio.md)
 
 The rest of this file describes the **Remotion** explainer pipeline (Gate 7).
