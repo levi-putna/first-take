@@ -14,6 +14,7 @@ import {
   parseDurationInput,
 } from "./durationInput";
 import { formatTimecode } from "./timecode";
+import { describeFormat } from "./formatPresets";
 import type { TimelineLane } from "./timelineModel";
 
 /**
@@ -308,11 +309,12 @@ function VideoDetails({
           <DetailRow label="Assets root" value={manifest.assetsRoot} mono />
           <DetailRow label="Schema" value={String(manifest.schemaVersion)} mono />
           <div className="sb-details-group">
-            <span className="sb-details-field-label">Formats</span>
+            <span className="sb-details-field-label">Aspect ratios</span>
             <ul className="sb-details-list">
               {manifest.formats.map((entry) => (
                 <li key={entry.id} className="sb-mono">
-                  {entry.id} · {entry.aspectRatio} · {entry.width}x{entry.height}
+                  {describeFormat({ format: entry }).label} · {entry.width}×
+                  {entry.height}
                 </li>
               ))}
             </ul>

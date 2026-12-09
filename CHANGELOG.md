@@ -11,9 +11,14 @@ uses [Semantic Versioning](https://semver.org/).
 - Preview studio: zoom, safe-area guides and full screen for the preview; loop
   playback; timeline zoom buttons; a picture of any clip on hover.
 - Clips show their kind (scene, component, video, image, sound) by icon and colour.
+- Named aspect ratios (Landscape, Mobile, Portrait, Square and more) with the
+  platforms that use them; new presets for 3:4, 2:3 and 1.91:1.
+- "Add aspect ratio" dialog with shapes drawn to scale, guidance for each, a
+  custom size and the command to export it.
 
 ### Changed
 
+- "Format" is now called "Aspect ratio" in the studio.
 - Timeline shows the front layer on top and sound-only tracks at the bottom
   (`video.json` is unchanged), and opens tall enough to show your tracks.
 - Inspector shows the scene you are inside, wraps long text and spells out

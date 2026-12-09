@@ -122,6 +122,13 @@ async function readStudioJson({
 }
 
 /**
+ * Whether a key press belongs to an open dialog.
+ */
+function isInDialog(event: KeyboardEvent): boolean {
+  return (event.target as HTMLElement | null)?.closest?.("dialog") != null;
+}
+
+/**
  * Preview studio: composition stage, details sidebar, and multi-lane timeline.
  * With `?embed=1`, hides chrome and accepts host frame control (First Take).
  */
@@ -193,13 +200,6 @@ export function App({ project }: { project: Project }) {
   const [dropTargetTrackId, setDropTargetTrackId] = useState<string | null>(
     null,
   );
-
-  useEffect(() => {
-    // Stay on a live format after video.json drops the one we were previewing.
-    if (!manifest.formats.some((entry) => entry.id === formatId)) {
-      setFormatId(manifest.formats[0].id);
-    }
-  }, [manifest.formats, formatId]);
 
   const compositionDuration = totalDurationInFrames(workingManifest);
   const [requestedFocus, setFocusStack] = useState<string[]>([]);
@@ -1016,7 +1016,7 @@ export function App({ project }: { project: Project }) {
   useEffect(() => {
     if (isEmbed) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Space") return;
+      if (event.code !== "Space" || isInDialog(event)) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       event.preventDefault();
@@ -1057,7 +1057,7 @@ export function App({ project }: { project: Project }) {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
       const mod = event.metaKey || event.ctrlKey;
-      if (!mod) return;
+      if (!mod || isInDialog(event)) return;
 
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) {
@@ -1084,6 +1084,7 @@ export function App({ project }: { project: Project }) {
     if (isEmbed) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || document.fullscreenElement) return;
+      if (isInDialog(event)) return;
       if (
         !isolatedSceneId &&
         focusStack.length === 0 &&

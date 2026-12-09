@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Monitor, Plus, Ratio, Smartphone, Square, Trash2 } from "lucide-react";
 import type { Format } from "@levi-putna/storyboard-schema";
-import {
-  availableFormatPresets,
-  formatHint,
-  ratioFromPixels,
-} from "./formatPresets";
+import { AspectRatioDialog } from "./AspectRatioDialog";
+import { describeFormat } from "./formatPresets";
 
 /**
- * Top-right format control: switch the preview size, or add/remove formats on video.json.
+ * Top-right aspect ratio control: switch the preview shape, or add and remove
+ * the ratios stored in video.json.
  */
 export function FormatSwitcher({
   formats,
@@ -25,13 +23,11 @@ export function FormatSwitcher({
 }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [customWidth, setCustomWidth] = useState("1080");
-  const [customHeight, setCustomHeight] = useState("1080");
   const rootRef = useRef<HTMLDivElement>(null);
   const active = formats.find((format) => format.id === formatId) ?? formats[0];
-  const addable = availableFormatPresets({ formats });
   const canDelete = formats.length > 1;
 
   useEffect(() => {
@@ -39,14 +35,12 @@ export function FormatSwitcher({
     const onPointer = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
-        setAdding(false);
         setError(null);
       }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
-        setAdding(false);
         setError(null);
       }
     };
@@ -58,16 +52,10 @@ export function FormatSwitcher({
     };
   }, [open]);
 
-  const submit = async (format: Format) => {
-    setError(null);
-    try {
-      await onFormatAdd(format);
-      onFormatChange(format.id);
-      setOpen(false);
-      setAdding(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+  /** Add a ratio and switch the preview to it. */
+  const add = async (format: Format) => {
+    await onFormatAdd(format);
+    onFormatChange(format.id);
   };
 
   /**
@@ -93,17 +81,18 @@ export function FormatSwitcher({
 
   return (
     <div className="sb-format" ref={rootRef}>
-      {/* Format trigger — current aspect ratio and pixel size */}
+      {/* Trigger: name, ratio and pixel size of the current shape */}
       <button
+        ref={triggerRef}
         type="button"
         className="sb-format-trigger"
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Preview format"
+        aria-label="Aspect ratio"
         onClick={() => setOpen((value) => !value)}
       >
         <FormatGlyph aspectRatio={active.aspectRatio} />
-        {active.aspectRatio}
+        {describeFormat({ format: active }).label}
         <span className="sb-mono" style={{ fontSize: 11 }}>
           {active.width}×{active.height}
         </span>
@@ -111,7 +100,8 @@ export function FormatSwitcher({
       </button>
       {open ? (
         <div className="sb-menu" role="menu">
-          {/* Current formats — delete is hover-only and hidden when this is the last one */}
+          {/* Ratios in this video. Delete shows on hover, never for the last one */}
+          <h3>Aspect ratios</h3>
           {formats.map((format) => (
             <div key={format.id} className="sb-format-option">
               <button
@@ -125,10 +115,7 @@ export function FormatSwitcher({
                 }}
               >
                 <FormatGlyph aspectRatio={format.aspectRatio} />
-                <span style={{ flex: 1 }}>
-                  {format.aspectRatio}
-                  <small>{formatHint({ format })}</small>
-                </span>
+                <FormatText format={format} />
                 {format.id === active.id ? (
                   <Check className="sb-format-check" size={16} aria-hidden />
                 ) : null}
@@ -137,8 +124,8 @@ export function FormatSwitcher({
                 <button
                   type="button"
                   className="sb-format-delete"
-                  aria-label={`Delete ${format.aspectRatio} format`}
-                  title="Delete format"
+                  aria-label={`Delete ${describeFormat({ format }).label}`}
+                  title="Delete aspect ratio"
                   disabled={removingId != null}
                   onClick={() => {
                     void remove({ id: format.id });
@@ -150,80 +137,48 @@ export function FormatSwitcher({
             </div>
           ))}
           <div className="sb-menu-sep" />
-          {/* Presets and custom pixels to append another format */}
-          {!adding ? (
-            <button
-              type="button"
-              className="sb-menu-item"
-              onClick={() => setAdding(true)}
-            >
-              <Plus size={16} aria-hidden />
-              <span>Add format to video.json</span>
-            </button>
-          ) : (
-            <div style={{ padding: "4px 6px 8px" }}>
-              <h3>Add format</h3>
-              {addable.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="sb-menu-item"
-                  onClick={() => void submit(preset)}
-                >
-                  <FormatGlyph aspectRatio={preset.aspectRatio} />
-                  <span>
-                    {preset.aspectRatio}
-                    <small>
-                      {preset.width}×{preset.height}
-                    </small>
-                  </span>
-                </button>
-              ))}
-              <div className="sb-field" style={{ marginTop: 8 }}>
-                <label htmlFor="custom-w">Custom pixels</label>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <input
-                    id="custom-w"
-                    className="sb-input"
-                    type="number"
-                    min={1}
-                    value={customWidth}
-                    onChange={(event) => setCustomWidth(event.target.value)}
-                    aria-label="Width"
-                  />
-                  <input
-                    className="sb-input"
-                    type="number"
-                    min={1}
-                    value={customHeight}
-                    onChange={(event) => setCustomHeight(event.target.value)}
-                    aria-label="Height"
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                className="sb-add-btn"
-                onClick={() => {
-                  const width = Number(customWidth);
-                  const height = Number(customHeight);
-                  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-                    setError("Width and height must be positive integers");
-                    return;
-                  }
-                  const aspectRatio = ratioFromPixels({ width, height });
-                  const id = `${width}x${height}`;
-                  void submit({ id, aspectRatio, width, height });
-                }}
-              >
-                Add {customWidth}×{customHeight}
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            className="sb-menu-item"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpen(false);
+              setAdding(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            <span>Add aspect ratio…</span>
+          </button>
           {error ? <p className="sb-error">{error}</p> : null}
         </div>
       ) : null}
+      {adding ? (
+        <AspectRatioDialog
+          formats={formats}
+          onAdd={add}
+          onClose={() => {
+            setAdding(false);
+            triggerRef.current?.focus();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * Name and ratio, then where it is used and the pixel size.
+ */
+function FormatText({ format }: { format: Format }) {
+  const { label, usedFor } = describeFormat({ format });
+  return (
+    <span style={{ flex: 1 }}>
+      {label}
+      <small>
+        {format.width}×{format.height}
+      </small>
+      {usedFor ? <small>{usedFor}</small> : null}
+    </span>
   );
 }
 

@@ -376,7 +376,7 @@ describe("removeFormatFromManifestFile", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.errors[0]).toMatch(/At least one format is required/);
+      expect(result.errors[0]).toMatch(/At least one aspect ratio is required/);
     }
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(before);
   });

@@ -400,6 +400,43 @@ export default function Sound() {
     expect(readVideo().formats).toHaveLength(1);
   });
 
+  it("adds a named aspect ratio without changing the file format", async () => {
+    await page.getByRole("button", { name: "Aspect ratio" }).click();
+    await page.getByRole("button", { name: "Add aspect ratio…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add aspect ratio" });
+    // Choosing between shapes, or typing a bad size, never resizes it.
+    const size = JSON.stringify(await dialog.boundingBox());
+    for (const choice of await dialog.getByRole("radio").all()) {
+      if (await choice.isDisabled()) continue;
+      await choice.click();
+      expect(JSON.stringify(await dialog.boundingBox())).toBe(size);
+    }
+    await dialog.getByRole("spinbutton", { name: "Width" }).fill("3");
+    expect(JSON.stringify(await dialog.boundingBox())).toBe(size);
+
+    await dialog.getByRole("radio", { name: /Mobile · 9:16/ }).click();
+    await dialog.getByRole("button", { name: "Add Mobile 9:16" }).click();
+    await until(() => readVideo().formats[1]).toEqual({
+      id: "9x16",
+      aspectRatio: "9:16",
+      width: 1080,
+      height: 1920,
+    });
+    await until(() =>
+      page.getByRole("button", { name: "Aspect ratio" }).innerText(),
+    ).toContain("Mobile · 9:16");
+    expect(await page.locator("dialog").count()).toBe(0);
+
+    // Escape closes the dialog, and an added shape cannot be added twice.
+    await page.getByRole("button", { name: "Aspect ratio" }).click();
+    await page.getByRole("button", { name: "Add aspect ratio…" }).click();
+    expect(
+      await dialog.getByRole("radio", { name: /Mobile · 9:16/ }).isDisabled(),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await until(() => page.locator("dialog").count()).toBe(0);
+  });
+
   it("keeps two servers separate", async () => {
     const other = await startServer(path.join(root, "second/video.json"), 4412);
     const second = await browser.newPage();

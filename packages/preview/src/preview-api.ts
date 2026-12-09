@@ -178,7 +178,7 @@ export function removeFormatFromManifestFile({
   }
 
   if (file.formats.length <= 1) {
-    return { ok: false, errors: ["At least one format is required"] };
+    return { ok: false, errors: ["At least one aspect ratio is required"] };
   }
 
   const nextFormats = file.formats.filter((entry) => {
@@ -191,7 +191,7 @@ export function removeFormatFromManifestFile({
   }
 
   if (nextFormats.length < 1) {
-    return { ok: false, errors: ["At least one format is required"] };
+    return { ok: false, errors: ["At least one aspect ratio is required"] };
   }
 
   const next = {
