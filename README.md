@@ -141,6 +141,16 @@ npx first-take preview video.json
 npx first-take preview video.json --port=3333 --no-open
 ```
 
+The preview is a long-running local server. It prints its address (`First Take preview: http://127.0.0.1:3333/`), and if the port is busy it moves to the next free one, so use the printed address. Edit the files and the open tab updates by itself; there is no need to restart. To show a different video, ask the running preview to open it instead of starting a second one:
+
+```bash
+curl -s -X POST http://localhost:3333/__storyboard/open \
+  -H 'content-type: application/json' \
+  -d '{"manifestPath":"/absolute/path/to/other-video/video.json"}'
+```
+
+Starting, checking for a running preview, switching videos and what the studio tells your agent are covered in [Previewing a video](./.doc/12-previewing-a-video.md).
+
 ## CLI
 
 | Command | Purpose |

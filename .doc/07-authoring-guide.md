@@ -73,7 +73,7 @@ By default, render/still print progress and errors only. Pass `--verbose` (globa
 - **Scene** (blue nest colour on the parent timeline): double-click to **step into** its nested tracks. Edit inner clips; Back / Escape steps out.
 - **Component**: double-click to **isolate** that leaf on a local clock. Other tracks unmount (including their audio). Back restores the focused timeline.
 
-Details edits props as a live override when that clip is in focus; committed changes auto-save to `video.json`. With nothing in focus, details shows the video. Studio layout: [README.md § Preview](../README.md#preview). Teaching cut: [`examples/nested-scene`](../examples/nested-scene/README.md).
+Details edits props as a live override when that clip is in focus; committed changes auto-save to `video.json`. With nothing in focus, details shows the video. Studio layout: [README.md § Preview](../README.md#preview). Starting the preview, switching videos and working alongside it: [12-previewing-a-video.md](./12-previewing-a-video.md). Teaching cut: [`examples/nested-scene`](../examples/nested-scene/README.md).
 
 ## Sequences
 

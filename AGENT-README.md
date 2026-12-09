@@ -72,6 +72,24 @@ npx first-take render video.json --format=16x9
 
 ---
 
+## Previewing a video
+
+The preview is a long-running local server that the person looks at while you edit. Full guide: [`.doc/12-previewing-a-video.md`](./.doc/12-previewing-a-video.md). The rules that matter:
+
+1. **Check for a running preview before you start one.** A second `first-take preview` does not replace the first. It starts a separate server on the next free port, and the person ends up with two tabs. Probe the ports: `curl -fs http://localhost:3333/__storyboard/projects` (then 3334, 3335, …) answers with JSON only if a preview is there, and the row with `"current": true` is the video it shows.
+2. **Start it from the workspace root**, in the background, and read the URL it prints (`First Take preview: http://127.0.0.1:3333/`). The default port is 3333 but it moves to the next free port, so the printed URL is the truth. Tell the person the URL. Use `--no-open` unless you are starting it for a person with no tab open.
+3. **Do not restart it to show a change.** Edits to `video.json`, scene components and assets reach the open tab by themselves, within about a second.
+4. **Switch videos on the running preview** instead of starting another:
+
+   ```bash
+   curl -s -X POST http://localhost:3333/__storyboard/open \
+     -H 'content-type: application/json' \
+     -d '{"manifestPath":"/absolute/path/to/other-video/video.json"}'
+   ```
+
+   `{"ok":true}` means the open tab follows. It can only open videos it can see: next to the open one, directly under the folder it was started from, or under that folder's `examples/`. Anything else answers `That video is not in the current workspace`. An invalid `video.json` is refused and the preview stays where it was.
+5. **Check your own work with `validate` and `still`**, not the preview. The preview is for the person.
+
 ## Working alongside the preview
 
 When the person has `first-take preview` open, the studio tells you where they are:
@@ -334,7 +352,7 @@ Worked files: [`examples/hello-explainer`](./examples/hello-explainer/README.md)
 | `create <slug>` | New project. `--dir`, `--title`, `--with-audio`, `--force` |
 | `validate <video.json>` | After every JSON or asset path change. Catches schema, fade math, missing audio |
 | `still <video.json> --frame=N` | Self-audit a scene. Capture start, mid, and end before presenting |
-| `preview <video.json>` | Studio: stage, details view, multi-lane timeline. `--port`, `--no-open` |
+| `preview <video.json>` | Studio: stage, details view, multi-lane timeline. Long-running: start it once, in the background. `--port`, `--no-open`. See [Previewing a video](#previewing-a-video) |
 | `render <video.json>` | Encode MP4. `--format=16x9\|all`, `--out`, `--concurrency`, `--keep-frames` |
 
 `--silent` / `--no-audio` mute **encode** audio. They do not quiet logs. `--verbose` prints FFmpeg and phase detail.

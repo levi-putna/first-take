@@ -21,6 +21,7 @@ It is **inspired by** [Remotion](https://github.com/remotion-dev/remotion) (fram
 | [09-video-clips.md](./09-video-clips.md) | Real footage via `<Video />` (trim, PIP, overlays) |
 | [10-component-requirements.md](./10-component-requirements.md) | Normative requirements for component modules |
 | [11-single-package-publish.md](./11-single-package-publish.md) | One public npm package (`first-take`); git still has seven folders |
+| [12-previewing-a-video.md](./12-previewing-a-video.md) | Start the preview, tell if one is already running, switch videos, keep working while it is open |
 
 Playable example catalogue: [`examples/README.md`](../examples/README.md). Studio UI: [README.md § Preview](../README.md#preview).
 

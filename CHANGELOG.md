@@ -6,6 +6,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.5.0] - 2026-12-09
+
+### Added
+
+- A guide to previewing a video, for agents and people: starting the preview,
+  telling whether one is already running, switching a running preview to another
+  video, and what to do (and not do) while it is open. See
+  `.doc/12-previewing-a-video.md`; `AGENT-README.md` has the short version.
+
+### Changed
+
+- New screenshot of the preview studio in the README, showing the current layout.
+
 ## [first-take 0.4.0] - 2026-12-09
 
 ### Added
