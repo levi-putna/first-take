@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "first-take": "0.3.0"
+    "first-take": "0.4.0"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

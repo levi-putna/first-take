@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.4.0] - 2026-12-09
+
 ### Added
 
 - Preview studio: zoom, safe-area guides and full screen for the preview; loop
