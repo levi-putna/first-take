@@ -31,6 +31,7 @@ export function DetailsSidebar({
   saveDirty,
   saving,
   saveError,
+  savePaused = false,
   saveHint,
   autoSaveEnabled,
   onBack,
@@ -59,6 +60,8 @@ export function DetailsSidebar({
   saveDirty: boolean;
   saving: boolean;
   saveError: string | null;
+  /** True while saving is blocked; the notice explains why. */
+  savePaused?: boolean;
   saveHint: string;
   autoSaveEnabled: boolean;
   onBack: () => void;
@@ -139,7 +142,9 @@ export function DetailsSidebar({
               <span />
             </button>
           </div>
-          {saveError ? (
+          {savePaused ? (
+            <span className="sb-save-status is-pending">Paused</span>
+          ) : saveError ? (
             <button
               type="button"
               className="sb-save-btn"

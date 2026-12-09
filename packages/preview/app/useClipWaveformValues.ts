@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { SceneAudioClip } from "../src/scene-audio-parse";
+import type { SceneAudioClip } from "./sceneAudioParse";
 import {
   loadFilePeaks,
   mixPeakBars,

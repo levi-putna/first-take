@@ -18,7 +18,10 @@ import {
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
 import { CompositionFromManifest } from "@levi-putna/storyboard-transitions";
-import { components, manifest } from "./.generated/project";
+import { ClipErrorBoundary, guardComponents } from "./ClipErrorBoundary";
+import { classifyExternalChange } from "./externalChange";
+import { useServerConnected, type Project } from "./projectStore";
+import { StudioNotices } from "./StudioNotices";
 import { DetailsSidebar } from "./DetailsSidebar";
 import { FormatSwitcher } from "./FormatSwitcher";
 import { ProjectSwitcher } from "./ProjectSwitcher";
@@ -60,6 +63,7 @@ import {
   trimSceneEnd,
   updateScene,
   updateTrack,
+  validFocusStack,
   withFocusedTracks,
 } from "./timelineEdit";
 import {
@@ -87,13 +91,23 @@ async function readStudioJson({
 }: {
   response: Response;
   fallback: string;
-}): Promise<{ ok?: boolean; errors?: string[] }> {
+}): Promise<{
+  ok?: boolean;
+  errors?: string[];
+  revision?: string;
+  conflict?: boolean;
+}> {
   const text = await response.text();
   if (!text.trim()) {
     throw new Error(fallback);
   }
   try {
-    return JSON.parse(text) as { ok?: boolean; errors?: string[] };
+    return JSON.parse(text) as {
+      ok?: boolean;
+      errors?: string[];
+      revision?: string;
+      conflict?: boolean;
+    };
   } catch {
     throw new Error(fallback);
   }
@@ -103,7 +117,17 @@ async function readStudioJson({
  * Preview studio: composition stage, details sidebar, and multi-lane timeline.
  * With `?embed=1`, hides chrome and accepts host frame control (First Take).
  */
-export function App() {
+export function App({ project }: { project: Project }) {
+  const { manifest } = project;
+  const connected = useServerConnected();
+  const components = useMemo(
+    () =>
+      guardComponents({
+        components: project.components,
+        componentErrors: project.componentErrors,
+      }),
+    [project.components, project.componentErrors],
+  );
   const [formatId, setFormatId] = useState(manifest.formats[0].id);
   const format =
     manifest.formats.find((entry) => entry.id === formatId) ?? manifest.formats[0];
@@ -158,40 +182,6 @@ export function App() {
     null,
   );
 
-  // Disk / HMR reload: keep undo and selection when this is our own save echoing back.
-  useEffect(() => {
-    const present = studioPresentRef.current;
-    const merged = applyScenePropOverrides({
-      manifest: present.workingManifest,
-      overrides: present.propOverrides,
-    });
-    if (studioManifestEqual({ left: manifest, right: merged })) {
-      setSavedBaseline(manifest);
-      replaceStudioPresent({
-        snapshot: {
-          workingManifest: manifest,
-          propOverrides: {},
-        },
-      });
-      return;
-    }
-
-    resetStudio({
-      snapshot: {
-        workingManifest: manifest,
-        propOverrides: {},
-      },
-    });
-    setSavedBaseline(manifest);
-    setSaveError(null);
-    setDropTargetTrackId(null);
-    setFocusStack([]);
-    setIsolatedSceneId(null);
-    setSelectedSceneId(null);
-    setSelectedTrackId(null);
-    setFrame(0);
-  }, [manifest, resetStudio, replaceStudioPresent]);
-
   useEffect(() => {
     // Stay on a live format after video.json drops the one we were previewing.
     if (!manifest.formats.some((entry) => entry.id === formatId)) {
@@ -200,15 +190,33 @@ export function App() {
   }, [manifest.formats, formatId]);
 
   const compositionDuration = totalDurationInFrames(workingManifest);
-  const [focusStack, setFocusStack] = useState<string[]>([]);
+  const [requestedFocus, setFocusStack] = useState<string[]>([]);
+  const focusStack = useMemo(
+    () =>
+      validFocusStack({
+        manifest: workingManifest,
+        focusStack: requestedFocus,
+      }),
+    [workingManifest, requestedFocus],
+  );
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [isolatedSceneId, setIsolatedSceneId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const persistGenerationRef = useRef(0);
   const autoSaveTimerRef = useRef<number | null>(null);
   const [flushSave, setFlushSave] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const conflictRef = useRef(conflict);
+  conflictRef.current = conflict;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const savingRef = useRef(false);
+  /** Revision of video.json that savedBaseline came from. */
+  const baseRevisionRef = useRef(project.revision);
+  const seenRevisionRef = useRef(project.revision);
+  /** Revisions this tab wrote, so their echo is not treated as an outside edit. */
+  const ownRevisionsRef = useRef(new Set<string>());
 
   const focusedTracks = useMemo(
     () => tracksAtFocus({ manifest: workingManifest, focusStack }),
@@ -221,14 +229,22 @@ export function App() {
     }),
     [workingManifest, focusedTracks],
   );
+  const mergedWorking = useMemo(
+    () =>
+      applyScenePropOverrides({
+        manifest: workingManifest,
+        overrides: propOverrides,
+      }),
+    [workingManifest, propOverrides],
+  );
   const focusAncestors = useMemo((): SceneClip[] => {
     const ancestors: SceneClip[] = [];
     for (const clipId of focusStack) {
-      const clip = findClipById({ manifest: workingManifest, clipId });
+      const clip = findClipById({ manifest: mergedWorking, clipId });
       if (clip && isSceneClip(clip)) ancestors.push(clip);
     }
     return ancestors;
-  }, [workingManifest, focusStack]);
+  }, [mergedWorking, focusStack]);
   const focusTitles = useMemo(
     () => focusAncestors.map((clip) => clip.title),
     [focusAncestors],
@@ -243,18 +259,88 @@ export function App() {
     () => timelineLanes({ manifest: focusedManifest }),
     [focusedManifest],
   );
-  const mergedWorking = useMemo(
-    () =>
-      applyScenePropOverrides({
-        manifest: workingManifest,
-        overrides: propOverrides,
-      }),
-    [workingManifest, propOverrides],
-  );
   const studioDirty = useMemo(
     () => !studioManifestEqual({ left: savedBaseline, right: mergedWorking }),
     [savedBaseline, mergedWorking],
   );
+
+  /**
+   * Show the file on disk, discarding the working copy and its undo history
+   * (undoing past an outside edit would silently revert it).
+   */
+  function loadDiskVersion() {
+    resetStudio({
+      snapshot: { workingManifest: manifest, propOverrides: {} },
+    });
+    setSavedBaseline(manifest);
+    baseRevisionRef.current = project.revision;
+    setConflict(false);
+    setSaveError(null);
+  }
+
+  // video.json changed on disk. Wait for any save in flight before judging it.
+  useEffect(() => {
+    if (saving || seenRevisionRef.current === project.revision) return;
+    seenRevisionRef.current = project.revision;
+    if (ownRevisionsRef.current.delete(project.revision)) return;
+    if (project.errors.length > 0) return;
+
+    const present = studioPresentRef.current;
+    const change = classifyExternalChange({
+      saved: savedBaselineRef.current,
+      working: applyScenePropOverrides({
+        manifest: present.workingManifest,
+        overrides: present.propOverrides,
+      }),
+      disk: manifest,
+    });
+
+    if (change === "conflict") {
+      setConflict(true);
+      return;
+    }
+    if (change === "reload") {
+      loadDiskVersion();
+      return;
+    }
+    // Keep undo history; only move the baseline forward.
+    replaceStudioPresent({
+      snapshot:
+        change === "matches"
+          ? { workingManifest: manifest, propOverrides: {} }
+          : {
+              ...present,
+              workingManifest: {
+                ...present.workingManifest,
+                formats: manifest.formats,
+              },
+            },
+    });
+    setSavedBaseline(manifest);
+    baseRevisionRef.current = project.revision;
+    setConflict(false);
+  }, [project.revision, saving]);
+
+  // A selected or isolated clip can disappear through undo or an outside edit.
+  useEffect(() => {
+    const exists = (clipId: string) =>
+      findClipById({ manifest: workingManifest, clipId }) != null;
+    if (isolatedSceneId && !exists(isolatedSceneId)) setIsolatedSceneId(null);
+    if (selectedSceneId && !exists(selectedSceneId)) setSelectedSceneId(null);
+  }, [workingManifest, isolatedSceneId, selectedSceneId]);
+
+  // Warn before closing when edits cannot reach the file by themselves.
+  useEffect(() => {
+    const atRisk =
+      studioDirty &&
+      (!autoSaveEnabled || conflict || !connected || project.errors.length > 0);
+    if (isEmbed || !atRisk) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [studioDirty, autoSaveEnabled, conflict, connected, project.errors]);
 
   const isolatedClipRaw = isolatedSceneId
     ? findClipById({ manifest: workingManifest, clipId: isolatedSceneId })
@@ -639,8 +725,10 @@ export function App() {
   /**
    * Write the current studio snapshot to video.json.
    */
-  const persistStudio = useCallback(async () => {
-    if (isEmbed) return;
+  const persistStudio = useCallback(async ({ overwrite = false } = {}) => {
+    if (isEmbed || savingRef.current) return;
+    if (projectRef.current.errors.length > 0) return;
+    if (conflictRef.current && !overwrite) return;
 
     const snapshot = studioPresentRef.current;
     const merged = applyScenePropOverrides({
@@ -651,8 +739,7 @@ export function App() {
       return;
     }
 
-    const generation = persistGenerationRef.current + 1;
-    persistGenerationRef.current = generation;
+    savingRef.current = true;
     setSaving(true);
     setSaveError(null);
 
@@ -674,39 +761,46 @@ export function App() {
         body: JSON.stringify({
           overrides,
           timeline: hasTimelineChanges ? snapshot.workingManifest : undefined,
+          // "Keep my edits" writes over the version the user was just shown.
+          baseRevision: overwrite
+            ? projectRef.current.revision
+            : baseRevisionRef.current,
         }),
       });
       const payload = await readStudioJson({
         response,
         fallback: "Could not save changes",
       });
+      if (payload.conflict) {
+        setConflict(true);
+        return;
+      }
       if (!response.ok || !payload.ok) {
         throw new Error(payload.errors?.join("; ") || "Could not save changes");
       }
-      if (generation !== persistGenerationRef.current) return;
+      if (payload.revision) {
+        baseRevisionRef.current = payload.revision;
+        // After an overwrite the file may also hold outside edits: read it back.
+        if (!overwrite) ownRevisionsRef.current.add(payload.revision);
+      }
+      setConflict(false);
+      setSavedBaseline(merged);
+      // Edits made while saving stay pending for the next save.
       if (
-        !studioSnapshotEqual({
+        studioSnapshotEqual({
           left: studioPresentRef.current,
           right: snapshot,
         })
       ) {
-        return;
+        replaceStudioPresent({
+          snapshot: { workingManifest: merged, propOverrides: {} },
+        });
       }
-      replaceStudioPresent({
-        snapshot: {
-          workingManifest: merged,
-          propOverrides: {},
-        },
-      });
-      setSavedBaseline(merged);
     } catch (err) {
-      if (generation === persistGenerationRef.current) {
-        setSaveError(err instanceof Error ? err.message : String(err));
-      }
+      setSaveError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (generation === persistGenerationRef.current) {
-        setSaving(false);
-      }
+      savingRef.current = false;
+      setSaving(false);
     }
   }, [replaceStudioPresent]);
 
@@ -938,6 +1032,7 @@ export function App() {
   // Auto-save committed edits to video.json after a short debounce.
   useEffect(() => {
     if (!autoSaveEnabled || !studioDirty || isEmbed) return;
+    if (saving || conflict || project.errors.length > 0) return;
     if (autoSaveTimerRef.current != null) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
@@ -951,7 +1046,15 @@ export function App() {
         autoSaveTimerRef.current = null;
       }
     };
-  }, [autoSaveEnabled, studioDirty, mergedWorking, persistStudio]);
+  }, [
+    autoSaveEnabled,
+    studioDirty,
+    mergedWorking,
+    persistStudio,
+    saving,
+    conflict,
+    project.errors,
+  ]);
 
   // Flush when the tab hides so a last edit is less likely to be lost.
   useEffect(() => {
@@ -1153,6 +1256,10 @@ export function App() {
         scale={scale}
         embed={isEmbed}
       >
+        <ClipErrorBoundary
+          name="Preview"
+          resetKey={`${project.revision}:${frame}`}
+        >
         <StoryboardProvider
           frame={frame}
           config={config}
@@ -1183,6 +1290,7 @@ export function App() {
             />
           )}
         </StoryboardProvider>
+        </ClipErrorBoundary>
       </CompositionFrame>
     </main>
   );
@@ -1261,6 +1369,14 @@ export function App() {
         />
       </header>
 
+      <StudioNotices
+        errors={project.errors}
+        connected={connected}
+        conflict={conflict}
+        onLoadDisk={loadDiskVersion}
+        onKeepMine={() => void persistStudio({ overwrite: true })}
+      />
+
       {/* Composition preview */}
       {stage}
 
@@ -1280,6 +1396,7 @@ export function App() {
           saveDirty={studioDirty}
           saving={saving}
           saveError={saveError}
+          savePaused={conflict || project.errors.length > 0 || !connected}
           saveHint={saveHint}
           autoSaveEnabled={autoSaveEnabled}
           onAutoSaveChange={handleAutoSaveEnabledChange}

@@ -262,7 +262,7 @@ program
   .argument("<video.json>", "Path to video manifest")
   .option("--port <n>", "Dev server port", (v) => parseInt(v, 10), 3333)
   .option("--no-open", "Do not open a browser (for embedded hosts)")
-  .action(async (videoJson: string, opts: { port: number; noOpen?: boolean }) => {
+  .action(async (videoJson: string, opts: { port: number; open: boolean }) => {
     const manifestPath = path.resolve(videoJson);
     const result = validateVideoFile({
       manifestPath,
@@ -277,7 +277,7 @@ program
       manifestPath,
       manifest: result.manifest,
       port: opts.port,
-      open: !opts.noOpen,
+      open: opts.open,
     });
     await new Promise(() => {
       /* run until killed */

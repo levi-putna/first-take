@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean --external react --external react-dom --external @levi-putna/storyboard-core --external @levi-putna/storyboard-schema --external @levi-putna/storyboard-media --external @levi-putna/storyboard-transitions --external vite",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.app.json"
   },
   "dependencies": {
     "@levi-putna/storyboard-core": "0.3.0",

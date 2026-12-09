@@ -32,7 +32,7 @@ import {
   type TimelineFocusChangeReason,
 } from "./TimelineFocusBar";
 import type { TimelineClip, TimelineLane } from "./timelineModel";
-import type { SceneAudioClip } from "../src/scene-audio-parse";
+import type { SceneAudioClip } from "./sceneAudioParse";
 import { ClipWaveform } from "./ClipWaveform";
 import { ClipContextMenu } from "./ClipContextMenu";
 import {
@@ -474,7 +474,7 @@ export function Timeline({
      * Keeps the focus bar aligned while the user scrolls.
      */
     function handleScroll() {
-      syncRulerScroll({ scrollLeft: el.scrollLeft });
+      syncRulerScroll({ scrollLeft: el!.scrollLeft });
       if (applyingFocusRef.current) return;
       syncScrollMetrics();
     }

@@ -10,16 +10,16 @@ import {
   clipsFromSceneProps,
   mergeSceneAudioClips,
   type SceneAudioClip,
-} from "./scene-audio-parse.js";
+} from "../app/sceneAudioParse.js";
 
-export type { SceneAudioClip } from "./scene-audio-parse.js";
+export type { SceneAudioClip } from "../app/sceneAudioParse.js";
 export {
   clipsFromComponentSource,
   clipsFromSceneProps,
   collectAudioPathsFromValue,
   mergeSceneAudioClips,
   normaliseAssetSrc,
-} from "./scene-audio-parse.js";
+} from "../app/sceneAudioParse.js";
 
 /**
  * Per-clip audio sources from resolved props plus the component source.

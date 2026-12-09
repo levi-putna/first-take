@@ -1,4 +1,4 @@
-import type { SceneAudioClip } from "../src/scene-audio-parse";
+import type { SceneAudioClip } from "./sceneAudioParse";
 import {
   WAVEFORM_BAR_STEP_PX,
   waveformBarCount,

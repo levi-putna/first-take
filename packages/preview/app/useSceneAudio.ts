@@ -8,7 +8,7 @@ import {
   mergeSceneAudioClips,
   normaliseAssetSrc,
   type SceneAudioClip,
-} from "../src/scene-audio-parse";
+} from "./sceneAudioParse";
 import type { TimelineLane } from "./timelineModel";
 
 type RegisteredAudioClip = {

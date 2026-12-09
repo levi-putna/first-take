@@ -1885,3 +1885,61 @@ button.sb-timeline-label:focus-visible {
   font-size: 11px;
   padding: 8px;
 }
+
+/* Notices: invalid file, outside changes, server stopped */
+.sb-notices {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, calc(100vw - 32px));
+}
+
+.sb-notice {
+  padding: 12px 14px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: #1c0713;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+.sb-notice p {
+  margin: 0;
+}
+
+.sb-notice-detail {
+  max-height: 96px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.sb-notice-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sb-clip-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  padding: 5%;
+  background: rgb(60 0 20 / 92%);
+  color: #fff;
+  font: 32px/1.4 ui-monospace, monospace;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

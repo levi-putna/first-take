@@ -4,8 +4,6 @@ import { createRequire } from "node:module";
 import { createServer, type ViteDevServer } from "vite";
 import type { VideoManifest } from "@levi-putna/storyboard-schema";
 import {
-  collectComponentPaths,
-  resolveComponentPath,
   resolveReactPackageRoot,
   resolveStoryboardPackageRoot,
   storyboardViteAliases,
@@ -17,6 +15,16 @@ import {
   sameManifestPath,
 } from "./discover-projects.js";
 import { previewApiPlugin } from "./preview-api.js";
+import {
+  buildProjectModule,
+  componentFiles,
+  loadProjectState,
+  PROJECT_MODULE_ID,
+  projectSignature,
+  type ProjectState,
+} from "./project-state.js";
+
+const POLL_INTERVAL_MS = 300;
 
 export type StartPreviewOptions = {
   manifestPath: string;
@@ -36,8 +44,8 @@ export type PreviewServerHandle = {
 /**
  * Start the First Take preview studio for a video.json project.
  *
- * Regenerates the Vite `project.ts` module when `video.json` or overlay
- * sources change so First Take / other hosts can live-reload after edits.
+ * The open video is served as an in-memory module, so each server is separate
+ * and changes on disk reach the studio without a page reload.
  */
 export async function startPreview({
   manifestPath,
@@ -54,7 +62,6 @@ export async function startPreview({
   const appRoot = path.join(previewPkgRoot, "app");
 
   let resolvedManifestPath = path.resolve(manifestPath);
-  let projectDir = path.dirname(resolvedManifestPath);
   const resolvedCwd = path.resolve(cwd);
 
   const reactDir = resolveReactPackageRoot({ name: "react", from: here });
@@ -70,164 +77,87 @@ export async function startPreview({
     // Fall through to Vite default resolution.
   }
   const storyboardAliases = storyboardViteAliases({ from: here });
-  const generatedDir = path.join(appRoot, ".generated");
-  fs.mkdirSync(generatedDir, { recursive: true });
 
-  let currentManifest = manifest;
+  let state: ProjectState = loadProjectState({
+    manifestPath: resolvedManifestPath,
+    fallback: manifest,
+  });
+  let appliedSignature = projectSignature({ state });
+  let pendingSignature: string | null = null;
+  let viteServer: ViteDevServer | undefined;
+  const resolvedModuleId = `\0${PROJECT_MODULE_ID}`;
 
   /**
-   * Write Vite modules for the open video (manifest and component map).
+   * Re-read the open video and hand it to connected studios without a page reload.
    */
-  const writeGeneratedModules = ({
-    next,
-    manifestFile,
-    videoDir,
-  }: {
-    next: VideoManifest;
-    manifestFile: string;
-    videoDir: string;
-  }) => {
-    currentManifest = next;
-    const nextAssetsRoot = path.resolve(videoDir, next.assetsRoot ?? ".");
-    const componentPaths = collectComponentPaths(next);
-    const importLines = componentPaths
-      .map((rel, i) => {
-        const abs = resolveComponentPath({
-          manifestPath: manifestFile,
-          componentPath: rel,
-        });
-        if (!fs.existsSync(abs)) {
-          throw new Error(`Component not found: ${rel}`);
-        }
-        return `import Comp${i} from ${JSON.stringify(abs)};`;
-      })
-      .join("\n");
-    const mapEntries = componentPaths
-      .map((rel, i) => `  ${JSON.stringify(rel)}: Comp${i}`)
-      .join(",\n");
-
-    fs.writeFileSync(
-      path.join(generatedDir, "project.ts"),
-      `import type { VideoManifest } from "first-take/schema";
-${importLines}
-
-export const manifest = ${JSON.stringify(next, null, 2)} as VideoManifest;
-export const components = {
-${mapEntries}
-};
-export const manifestPath = ${JSON.stringify(manifestFile)};
-`,
-      "utf8",
-    );
-
-    return nextAssetsRoot;
-  };
-
-  let assetsRoot = writeGeneratedModules({
-    next: manifest,
-    manifestFile: resolvedManifestPath,
-    videoDir: projectDir,
-  });
-
-  const reloadFromDisk = () => {
-    try {
-      const result = validateVideoFile({
-        manifestPath: resolvedManifestPath,
-        checkAssets: false,
-      });
-      if (!result.ok) {
-        console.warn(
-          "[storyboard preview] video.json invalid after change; keeping last good manifest",
-        );
-        return;
-      }
-      if (JSON.stringify(currentManifest) === JSON.stringify(result.manifest)) {
-        return;
-      }
-      assetsRoot = writeGeneratedModules({
-        next: result.manifest,
-        manifestFile: resolvedManifestPath,
-        videoDir: projectDir,
-      });
-      // Touch so Vite invalidates the module graph for HMR clients.
-      const projectModule = path.join(generatedDir, "project.ts");
-      const now = new Date();
-      fs.utimesSync(projectModule, now, now);
-    } catch (err) {
+  const refresh = () => {
+    state = loadProjectState({
+      manifestPath: resolvedManifestPath,
+      fallback: state.manifest,
+    });
+    appliedSignature = projectSignature({ state });
+    pendingSignature = null;
+    if (state.errors.length > 0) {
       console.warn(
-        "[storyboard preview] failed to reload manifest:",
-        err instanceof Error ? err.message : err,
+        `[first-take preview] video.json has errors, showing the last good version:\n  ${state.errors.join("\n  ")}`,
       );
     }
-  };
-
-  /**
-   * Record a studio write so the file watcher does not HMR the same manifest.
-   */
-  const adoptManifestFromDisk = () => {
-    try {
-      const result = validateVideoFile({
-        manifestPath: resolvedManifestPath,
-        checkAssets: false,
+    const server = viteServer;
+    const module = server?.moduleGraph.getModuleById(resolvedModuleId);
+    if (server && module) {
+      server.reloadModule(module).catch((err: unknown) => {
+        console.warn("[first-take preview] reload failed:", err);
       });
-      if (result.ok) currentManifest = result.manifest;
-    } catch {
-      // The watcher will retry.
     }
   };
-
-  let reloadTimer: NodeJS.Timeout | null = null;
-  const scheduleReload = () => {
-    if (reloadTimer) clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(reloadFromDisk, 200);
-  };
-
-  const watchers: fs.FSWatcher[] = [];
 
   /**
-   * Watch the open video.json (and overlays/) so disk edits hot-reload.
+   * Polling (rather than file events) survives editors that save by replacing
+   * the file. A change must hold for two polls so half-written files are skipped.
    */
-  const attachWatchers = () => {
-    for (const watcher of watchers) watcher.close();
-    watchers.length = 0;
+  const poll = setInterval(() => {
     try {
-      watchers.push(fs.watch(resolvedManifestPath, scheduleReload));
-    } catch {
-      // ignore missing watch support
-    }
-    const overlaysDir = path.join(projectDir, "overlays");
-    if (fs.existsSync(overlaysDir)) {
-      try {
-        watchers.push(fs.watch(overlaysDir, { recursive: true }, scheduleReload));
-      } catch {
-        try {
-          watchers.push(fs.watch(overlaysDir, scheduleReload));
-        } catch {
-          // ignore
-        }
+      const signature = projectSignature({ state });
+      if (signature === appliedSignature) {
+        pendingSignature = null;
+        return;
       }
+      if (signature !== pendingSignature) {
+        pendingSignature = signature;
+        return;
+      }
+      refresh();
+    } catch (err) {
+      console.warn("[first-take preview] could not check video.json:", err);
     }
-  };
-
-  attachWatchers();
-
-  let viteServer: ViteDevServer | undefined;
+  }, POLL_INTERVAL_MS);
 
   const server = await createServer({
     configFile: false,
     root: appRoot,
     publicDir: false,
     plugins: [
+      {
+        name: "first-take-project",
+        resolveId: (id: string) =>
+          id === PROJECT_MODULE_ID ? resolvedModuleId : undefined,
+        load: (id: string) =>
+          id === resolvedModuleId ? buildProjectModule({ state }) : undefined,
+      },
       previewApiPlugin({
         session: {
           getManifestPath: () => resolvedManifestPath,
-          getAssetsRoot: () => assetsRoot,
+          getAssetsRoot: () =>
+            path.resolve(
+              path.dirname(resolvedManifestPath),
+              state.manifest.assetsRoot ?? ".",
+            ),
           listProjects: () =>
             discoverPreviewProjects({
               manifestPath: resolvedManifestPath,
               cwd: resolvedCwd,
             }),
-          adoptManifestFromDisk,
+          refresh,
           openProject: ({ manifestPath: nextPath }) => {
             const resolved = path.resolve(nextPath);
             if (
@@ -256,44 +186,15 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
             });
             if (!result.ok) return result;
 
-            const previousPath = resolvedManifestPath;
-            const previousDir = projectDir;
-            const previousAssets = assetsRoot;
-            const previousManifest = currentManifest;
-            try {
-              const nextDir = path.dirname(resolved);
-              const nextAssets = writeGeneratedModules({
-                next: result.manifest,
-                manifestFile: resolved,
-                videoDir: nextDir,
-              });
-              resolvedManifestPath = resolved;
-              projectDir = nextDir;
-              assetsRoot = nextAssets;
-              attachWatchers();
-              viteServer?.moduleGraph.invalidateAll();
-              return { ok: true };
-            } catch (err) {
-              resolvedManifestPath = previousPath;
-              projectDir = previousDir;
-              assetsRoot = previousAssets;
-              try {
-                writeGeneratedModules({
-                  next: previousManifest,
-                  manifestFile: previousPath,
-                  videoDir: previousDir,
-                });
-              } catch {
-                // Keep the rolled-back paths even if rewrite fails.
-              }
-              attachWatchers();
-              return {
-                ok: false,
-                errors: [
-                  err instanceof Error ? err.message : String(err),
-                ],
-              };
-            }
+            resolvedManifestPath = resolved;
+            state = {
+              manifestPath: resolved,
+              manifest: result.manifest,
+              revision: "",
+              errors: [],
+            };
+            refresh();
+            return { ok: true };
           },
         },
       }),
@@ -323,6 +224,13 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
       },
     },
     optimizeDeps: {
+      // The scanner cannot look inside the virtual module, so list components.
+      entries: [
+        "main.tsx",
+        ...componentFiles({ state })
+          .map((file) => file.absolute)
+          .filter((file) => fs.existsSync(file)),
+      ],
       include: ["lucide-react"],
     },
   });
@@ -337,8 +245,7 @@ export const manifestPath = ${JSON.stringify(manifestFile)};
   return {
     url,
     close: async () => {
-      if (reloadTimer) clearTimeout(reloadTimer);
-      for (const watcher of watchers) watcher.close();
+      clearInterval(poll);
       await server.close();
     },
   };

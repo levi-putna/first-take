@@ -14,6 +14,8 @@ import {
 import { sameManifestPath, type PreviewProject } from "./discover-projects.js";
 import { listSceneAudioSources } from "./scene-audio.js";
 import { tryServeAsset } from "./serve-assets.js";
+import { readRevision, writeFileAtomic } from "./project-state.js";
+import { isLocalHost, writeRefusal } from "./request-guard.js";
 
 /**
  * Mutable preview process: the open video, its assets, and neighbour list.
@@ -25,8 +27,8 @@ export type PreviewSession = {
   openProject: (params: { manifestPath: string }) =>
     | { ok: true }
     | { ok: false; errors: string[] };
-  /** Keep the in-memory manifest in sync after a studio write without forcing HMR. */
-  adoptManifestFromDisk?: () => void;
+  /** Push the file to open studios straight after the API writes it. */
+  refresh?: () => void;
 };
 
 /**
@@ -129,7 +131,11 @@ function appendFormatToManifestFile({
     };
   }
 
-  fs.writeFileSync(manifestPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  writeFileAtomic({
+    filePath: manifestPath,
+    contents: `${JSON.stringify(next, null, 2)}
+`,
+  });
   return { ok: true };
 }
 
@@ -197,7 +203,11 @@ export function removeFormatFromManifestFile({
     };
   }
 
-  fs.writeFileSync(manifestPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  writeFileAtomic({
+    filePath: manifestPath,
+    contents: `${JSON.stringify(next, null, 2)}
+`,
+  });
   return { ok: true };
 }
 
@@ -546,7 +556,11 @@ export function saveStudioChangesToManifestFile({
       };
     }
 
-    fs.writeFileSync(manifestPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    writeFileAtomic({
+    filePath: manifestPath,
+    contents: `${JSON.stringify(next, null, 2)}
+`,
+  });
     return { ok: true };
   } catch (err) {
     return {
@@ -655,8 +669,65 @@ export function saveScenePropsToManifestFile({
     };
   }
 
-  fs.writeFileSync(manifestPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  writeFileAtomic({
+    filePath: manifestPath,
+    contents: `${JSON.stringify(next, null, 2)}
+`,
+  });
   return { ok: true };
+}
+
+/**
+ * Validate a studio save and refuse it when video.json has moved on since the
+ * studio last read it.
+ */
+export function saveFromStudio({
+  manifestPath,
+  timeline,
+  overrides,
+  baseRevision,
+  requireTimeline = false,
+}: {
+  manifestPath: string;
+  timeline?: unknown;
+  overrides?: unknown;
+  baseRevision?: unknown;
+  requireTimeline?: boolean;
+}):
+  | { ok: true; revision: string }
+  | { ok: false; errors: string[]; conflict?: boolean } {
+  if (
+    typeof baseRevision === "string" &&
+    baseRevision !== readRevision({ filePath: manifestPath })
+  ) {
+    return {
+      ok: false,
+      conflict: true,
+      errors: ["video.json changed on disk"],
+    };
+  }
+
+  let parsedTimeline: VideoManifest | undefined;
+  if (timeline || requireTimeline) {
+    const parsed = videoManifestSchema.safeParse(timeline);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        errors: parsed.error.issues.map(
+          (issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`,
+        ),
+      };
+    }
+    parsedTimeline = parsed.data;
+  }
+
+  const result = saveStudioChangesToManifestFile({
+    manifestPath,
+    timeline: parsedTimeline,
+    overrides: asPlainObject({ value: overrides }) ?? {},
+  });
+  if (!result.ok) return result;
+  return { ok: true, revision: readRevision({ filePath: manifestPath }) };
 }
 
 /**
@@ -681,6 +752,22 @@ export function previewApiPlugin({
       server.middlewares.use((req, res, next) => {
         const pathname = requestPathname({ req });
         const method = req.method ?? "GET";
+
+        if (!isLocalHost({ host: req.headers.host })) {
+          sendJson({
+            res,
+            status: 403,
+            body: { ok: false, errors: ["Open the studio on localhost"] },
+          });
+          return;
+        }
+        if (method !== "GET" && pathname.startsWith("/__storyboard/")) {
+          const refusal = writeRefusal({ headers: req.headers });
+          if (refusal) {
+            sendJson({ res, status: 403, body: { ok: false, errors: [refusal] } });
+            return;
+          }
+        }
 
         if (method === "GET" && pathname === "/__storyboard/scene-audio") {
           const manifestPath = session.getManifestPath();
@@ -775,6 +862,7 @@ export function previewApiPlugin({
                 sendJson({ res, status: 400, body: result });
                 return;
               }
+              session.refresh?.();
               sendJson({ res, status: 200, body: { ok: true } });
             } catch (err) {
               sendJson({
@@ -803,6 +891,7 @@ export function previewApiPlugin({
                 sendJson({ res, status: 400, body: result });
                 return;
               }
+              session.refresh?.();
               sendJson({ res, status: 200, body: { ok: true } });
             } catch (err) {
               sendJson({
@@ -818,90 +907,29 @@ export function previewApiPlugin({
           return;
         }
 
-        if (method === "POST" && pathname === "/__storyboard/save-props") {
+        if (
+          method === "POST" &&
+          (pathname === "/__storyboard/save-props" ||
+            pathname === "/__storyboard/save-timeline")
+        ) {
           void (async () => {
             try {
               const body = (await readJsonBody({ req })) as {
                 overrides?: unknown;
                 timeline?: unknown;
+                baseRevision?: unknown;
               };
-              const overrides = asPlainObject({ value: body.overrides }) ?? {};
-              const timelineParsed = body.timeline
-                ? videoManifestSchema.safeParse(body.timeline)
-                : null;
-              if (body.timeline && timelineParsed && !timelineParsed.success) {
-                sendJson({
-                  res,
-                  status: 400,
-                  body: {
-                    ok: false,
-                    errors: timelineParsed.error.issues.map(
-                      (issue) =>
-                        `${issue.path.join(".") || "(root)"}: ${issue.message}`,
-                    ),
-                  },
-                });
-                return;
-              }
-              const result = saveStudioChangesToManifestFile({
+              const result = saveFromStudio({
                 manifestPath: session.getManifestPath(),
-                timeline: timelineParsed?.success
-                  ? timelineParsed.data
-                  : undefined,
-                overrides,
+                timeline: body.timeline,
+                overrides: body.overrides,
+                baseRevision: body.baseRevision,
+                requireTimeline: pathname === "/__storyboard/save-timeline",
               });
-              if (result.ok) session.adoptManifestFromDisk?.();
+              if (result.ok) session.refresh?.();
               sendJson({
                 res,
-                status: result.ok ? 200 : 400,
-                body: result,
-              });
-            } catch (err) {
-              sendJson({
-                res,
-                status: 400,
-                body: {
-                  ok: false,
-                  errors: [err instanceof Error ? err.message : String(err)],
-                },
-              });
-            }
-          })();
-          return;
-        }
-
-        if (method === "POST" && pathname === "/__storyboard/save-timeline") {
-          void (async () => {
-            try {
-              const body = (await readJsonBody({ req })) as {
-                timeline?: unknown;
-                overrides?: unknown;
-              };
-              const timelineParsed = videoManifestSchema.safeParse(body.timeline);
-              if (!timelineParsed.success) {
-                sendJson({
-                  res,
-                  status: 400,
-                  body: {
-                    ok: false,
-                    errors: timelineParsed.error.issues.map(
-                      (issue) =>
-                        `${issue.path.join(".") || "(root)"}: ${issue.message}`,
-                    ),
-                  },
-                });
-                return;
-              }
-              const overrides = asPlainObject({ value: body.overrides }) ?? {};
-              const result = saveStudioChangesToManifestFile({
-                manifestPath: session.getManifestPath(),
-                timeline: timelineParsed.data,
-                overrides,
-              });
-              if (result.ok) session.adoptManifestFromDisk?.();
-              sendJson({
-                res,
-                status: result.ok ? 200 : 400,
+                status: result.ok ? 200 : result.conflict ? 409 : 400,
                 body: result,
               });
             } catch (err) {

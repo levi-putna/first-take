@@ -7,7 +7,7 @@ import {
   clipsFromSceneProps,
   mergeSceneAudioClips,
   readBooleanAttr,
-} from "./scene-audio-parse.js";
+} from "../app/sceneAudioParse.js";
 import { listSceneAudioSources } from "./scene-audio.js";
 
 const examplesRoot = path.resolve(

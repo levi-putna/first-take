@@ -6,6 +6,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Preview studio receives outside edits without reloading the page, keeping the
+  playhead and selection.
+- Preview server answers only to local host names and accepts writes only from
+  the studio.
+
+### Fixed
+
+- Live reload no longer stops after an editor saves `video.json` by replacing it,
+  and picks up components created after the manifest names them.
+- A save never silently overwrites newer changes on disk; you choose which to keep.
+- A broken or missing component, an invalid `video.json` and a stopped server are
+  reported in the studio instead of blanking it.
+- Installed packages could not load the studio (it imported an unpublished file).
+- Prop fields after undo, scene props inside a scene, and `preview --no-open`.
+
 ## [first-take 0.3.0] - 2026-09-09
 
 ### Added

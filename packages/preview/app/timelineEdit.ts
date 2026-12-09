@@ -67,6 +67,30 @@ export function tracksAtFocus({
 }
 
 /**
+ * The part of a focus path that still exists, so undo or an outside edit that
+ * removes a scene steps out of it instead of failing.
+ */
+export function validFocusStack({
+  manifest,
+  focusStack,
+}: {
+  manifest: VideoManifest;
+  focusStack: string[];
+}): string[] {
+  let tracks = manifest.tracks;
+  const valid: string[] = [];
+  for (const sceneId of focusStack) {
+    const clip = tracks
+      .flatMap((track) => track.clips)
+      .find((entry) => entry.id === sceneId);
+    if (!clip || !isSceneClip(clip)) break;
+    valid.push(sceneId);
+    tracks = clip.tracks;
+  }
+  return valid.length === focusStack.length ? focusStack : valid;
+}
+
+/**
  * Replace tracks at the current focus depth.
  */
 export function replaceTracksAtFocus({

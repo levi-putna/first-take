@@ -68,13 +68,14 @@ function PropControl({
       <div className="sb-field">
         <label htmlFor={id}>{name}</label>
         <input
+          key={value}
           id={id}
           className="sb-input"
           type="number"
           defaultValue={value}
           onBlur={(event) => {
             const next = Number(event.target.value);
-            if (!Number.isNaN(next)) onChange(next);
+            if (!Number.isNaN(next) && next !== value) onChange(next);
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") (event.target as HTMLInputElement).blur();
@@ -102,11 +103,14 @@ function PropControl({
             />
           ) : null}
           <input
+            key={value}
             id={id}
             className="sb-input"
             type="text"
             defaultValue={value}
-            onBlur={(event) => onChange(event.target.value)}
+            onBlur={(event) => {
+              if (event.target.value !== value) onChange(event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") (event.target as HTMLInputElement).blur();
             }}
@@ -120,12 +124,14 @@ function PropControl({
     <div className="sb-field">
       <label htmlFor={id}>{name} (JSON)</label>
       <textarea
+        key={JSON.stringify(value)}
         id={id}
         className="sb-textarea"
         defaultValue={JSON.stringify(value, null, 2)}
         onBlur={(event) => {
           try {
-            onChange(JSON.parse(event.target.value) as unknown);
+            const next = JSON.parse(event.target.value) as unknown;
+            if (JSON.stringify(next) !== JSON.stringify(value)) onChange(next);
           } catch {
             // Keep the previous value if the JSON is still incomplete.
           }
