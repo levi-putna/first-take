@@ -53,6 +53,15 @@ export const LABEL_COLUMN_WIDTH_STORAGE_KEY =
 
 export const SNAP_ENABLED_STORAGE_KEY = "storyboard-preview-timeline-snap";
 
+export const RIPPLE_ENABLED_STORAGE_KEY =
+  "storyboard-preview-timeline-ripple";
+
+export const THUMBNAILS_ENABLED_STORAGE_KEY =
+  "storyboard-preview-timeline-thumbnails";
+
+/** Extra height of a picture track when clips carry a still. */
+export const THUMBNAIL_LANE_EXTRA = 12;
+
 export const AUTO_SAVE_ENABLED_STORAGE_KEY =
   "storyboard-preview-auto-save";
 
@@ -100,12 +109,17 @@ export function clampDockHeight({
 export function fitDockHeight({
   laneCount,
   shellHeight,
+  extraHeight = 0,
 }: {
   laneCount: number;
   shellHeight: number;
+  /** Height beyond the standard rows, for taller tracks. */
+  extraHeight?: number;
 }): number {
   const wanted =
-    DOCK_MIN_HEIGHT + DOCK_LANE_HEIGHT * Math.max(0, laneCount - 1);
+    DOCK_MIN_HEIGHT +
+    DOCK_LANE_HEIGHT * Math.max(0, laneCount - 1) +
+    extraHeight;
   return clampDockHeight({
     height: Math.min(wanted, Math.round(shellHeight * DOCK_AUTO_MAX_SHARE)),
     shellHeight,
@@ -246,6 +260,45 @@ export function readStoredSnapEnabled(): boolean {
 export function persistSnapEnabled({ enabled }: { enabled: boolean }): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(SNAP_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
+}
+
+/**
+ * Read whether ripple editing is on. Defaults to off.
+ */
+export function readStoredRippleEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(RIPPLE_ENABLED_STORAGE_KEY) === "1";
+}
+
+/**
+ * Persist ripple editing so it survives reloads.
+ */
+export function persistRippleEnabled({ enabled }: { enabled: boolean }): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(RIPPLE_ENABLED_STORAGE_KEY, enabled ? "1" : "0");
+}
+
+/**
+ * Read whether clips show a still. Defaults to on.
+ */
+export function readStoredThumbnailsEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(THUMBNAILS_ENABLED_STORAGE_KEY) !== "0";
+}
+
+/**
+ * Persist the thumbnail choice so it survives reloads.
+ */
+export function persistThumbnailsEnabled({
+  enabled,
+}: {
+  enabled: boolean;
+}): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    THUMBNAILS_ENABLED_STORAGE_KEY,
+    enabled ? "1" : "0",
+  );
 }
 
 /**

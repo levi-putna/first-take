@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -12,8 +13,10 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  ArrowRightToLine,
   Box,
   Film,
+  Keyboard,
   GripVertical,
   Image as ImageIcon,
   Layers,
@@ -27,6 +30,7 @@ import {
   Play,
   Plus,
   Redo2,
+  X,
   SkipBack,
   Undo2,
   Volume2,
@@ -67,7 +71,24 @@ import {
   rememberPixelsPerFrame,
   type TimelineZoomByFocusPath,
 } from "./focusPath";
-import { moveIndex, snapStartFrame, targetIndexFromDelta } from "./timelineEdit";
+import {
+  groupMoveDelta,
+  moveIndex,
+  snapFrame,
+  snapTargetsFromClips,
+  targetIndexFromDelta,
+} from "./timelineEdit";
+import {
+  moveOutcome,
+  signedTimecode,
+  snapEdges,
+  snapThreshold,
+  trimOutcome,
+  type NamedClip,
+} from "./dragFeedback";
+import { DragReadout, type DragFeedback } from "./DragReadout";
+import { shortcutBlocked, shortcutFor } from "./shortcuts";
+import type { LoopRange } from "./loopRange";
 import {
   clampLabelColumnWidth,
   LABEL_COLUMN_KEYBOARD_STEP,
@@ -95,7 +116,7 @@ const CLIP_KIND_ICONS: Record<ClipKind, typeof Box> = {
   component: Box,
 };
 
-type ClipDragMode = "move" | "trim-end";
+type ClipDragMode = "move" | "move-group" | "trim-end";
 
 type ClipDragState = {
   mode: ClipDragMode;
@@ -107,6 +128,8 @@ type ClipDragState = {
   moved: boolean;
   previewStart: number;
   previewDuration: number;
+  /** Frames the selected group has moved. */
+  previewDelta: number;
   targetTrackId: string;
   lastClientX: number;
   pendingScroll: number | null;
@@ -135,6 +158,10 @@ export function Timeline({
   loop = false,
   onLoopChange,
   componentSources = {},
+  thumbnails = false,
+  onThumbnailsChange,
+  thumbnailWidth = 0,
+  renderThumbnail,
   renderHoverPreview,
   onPlayingChange,
   onMutedChange,
@@ -142,7 +169,18 @@ export function Timeline({
   onSnapEnabledChange,
   onFrameChange,
   lanes: trackLanes,
-  selectedSceneId,
+  selectedIds,
+  onToggleScene,
+  onMoveGroup,
+  onLoopClips,
+  rate = 1,
+  range = null,
+  onClearRange,
+  rippleEnabled = false,
+  onRippleEnabledChange,
+  onShowShortcuts,
+  onAddClip,
+  contentLength,
   selectedTrackId,
   onSelectScene,
   onSelectTrack,
@@ -154,10 +192,12 @@ export function Timeline({
   projectKey = "",
   onBack,
   editable = false,
+  highlightIds,
+  soundIds: soundIdsProp,
   onMoveScene,
   onTrimScene,
-  onDuplicateScene,
-  onDeleteScene,
+  onDuplicateScenes,
+  onDeleteScenes,
   dropTargetTrackId = null,
   onDropTargetTrackChange,
   onAddTrack,
@@ -179,6 +219,11 @@ export function Timeline({
   onLoopChange?: (next: boolean) => void;
   /** Component source by path, used to tell clip kinds apart. */
   componentSources?: Record<string, string>;
+  /** Show a still on each picture clip. */
+  thumbnails?: boolean;
+  onThumbnailsChange?: (enabled: boolean) => void;
+  thumbnailWidth?: number;
+  renderThumbnail?: (clipId: string) => ReactNode;
   /** Picture of a clip at a frame, shown while hovering. */
   renderHoverPreview?: (args: {
     clipId: string;
@@ -192,7 +237,21 @@ export function Timeline({
   onSnapEnabledChange?: (args: { enabled: boolean }) => void;
   onFrameChange: (next: number) => void;
   lanes: TimelineLane[];
-  selectedSceneId: string | null;
+  selectedIds: string[];
+  /** Shift or Cmd/Ctrl click: add or remove from the selection. */
+  onToggleScene?: (sceneId: string) => void;
+  onMoveGroup?: (args: { delta: number }) => void;
+  onLoopClips?: (sceneIds: string[]) => void;
+  /** Playback speed; negative plays backwards. */
+  rate?: number;
+  range?: LoopRange;
+  onClearRange?: () => void;
+  rippleEnabled?: boolean;
+  onRippleEnabledChange?: (args: { enabled: boolean }) => void;
+  onShowShortcuts?: () => void;
+  onAddClip?: () => void;
+  /** For a scene clip, the length of what is inside it. */
+  contentLength?: (sceneId: string) => number | undefined;
   selectedTrackId: string | null;
   onSelectScene: (sceneId: string) => void;
   onSelectTrack: (trackId: string) => void;
@@ -211,6 +270,10 @@ export function Timeline({
   projectKey?: string;
   onBack: () => void;
   editable?: boolean;
+  /** Clips changed from outside the studio, outlined for a while. */
+  highlightIds?: Set<string>;
+  /** Tracks shown with the sound tracks; worked out here when not given. */
+  soundIds?: Set<string>;
   onMoveScene?: (args: {
     sceneId: string;
     targetTrackId: string;
@@ -220,8 +283,8 @@ export function Timeline({
     sceneId: string;
     durationInFrames: number;
   }) => void;
-  onDuplicateScene?: (args: { sceneId: string }) => void;
-  onDeleteScene?: (args: { sceneId: string }) => void;
+  onDuplicateScenes?: (args: { sceneIds: string[] }) => void;
+  onDeleteScenes?: (args: { sceneIds: string[]; ripple: boolean }) => void;
   dropTargetTrackId?: string | null;
   onDropTargetTrackChange?: (trackId: string | null) => void;
   onAddTrack?: () => void;
@@ -237,10 +300,11 @@ export function Timeline({
 }) {
   const last = Math.max(0, durationInFrames - 1);
   // Shown as video editors stack them. The file keeps its own order.
-  const soundIds = useMemo(
+  const computedSoundIds = useMemo(
     () => soundTrackIds({ lanes: trackLanes, sources: componentSources }),
     [trackLanes, componentSources],
   );
+  const soundIds = soundIdsProp ?? computedSoundIds;
   const lanes = useMemo(() => {
     const byId = new Map(trackLanes.map((lane) => [lane.trackId, lane]));
     const fileIds = trackLanes.map((lane) => lane.trackId);
@@ -299,6 +363,15 @@ export function Timeline({
   const lanesRef = useRef(lanes);
   const snapEnabledRef = useRef(snapEnabled);
   const frameRef = useRef(frame);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const onMoveGroupRef = useRef(onMoveGroup);
+  onMoveGroupRef.current = onMoveGroup;
+  const [groupDelta, setGroupDelta] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<DragFeedback | null>(null);
+  /** Latest values for the drag handlers, which are bound once. */
+  const editRef = useRef({ fps, ripple: rippleEnabled, contentLength });
+  editRef.current = { fps, ripple: rippleEnabled, contentLength };
   onMoveSceneRef.current = onMoveScene;
   onTrimSceneRef.current = onTrimScene;
   onDropTargetTrackChangeRef.current = onDropTargetTrackChange;
@@ -324,6 +397,7 @@ export function Timeline({
   const [trackOrderPreview, setTrackOrderPreview] = useState<string[] | null>(
     null,
   );
+
   const [clipMenu, setClipMenu] = useState<{
     sceneId: string;
     x: number;
@@ -332,7 +406,13 @@ export function Timeline({
 
   const canReorderTracks = editable && !isolated && lanes.length > 1;
   const clipCount = lanes.reduce((count, lane) => count + lane.clips.length, 0);
-  const canDeleteClip = clipCount > 1;
+  /** The right-clicked clip, or the whole selection if it is part of it. */
+  const menuIds = clipMenu
+    ? selectedIds.includes(clipMenu.sceneId)
+      ? selectedIds
+      : [clipMenu.sceneId]
+    : [];
+  const canDeleteClip = clipCount > Math.max(1, menuIds.length);
   const canGoBack = isolated || focused;
   const breadcrumb =
     focusTitles.length > 0
@@ -710,6 +790,32 @@ export function Timeline({
   useEffect(() => {
     if (!editable) return;
 
+    /** Clips on a lane in the shape the drag calculations use. */
+    function namedClips(trackId: string): NamedClip[] {
+      const lane = lanesRef.current.find((entry) => entry.trackId === trackId);
+      return (lane?.clips ?? []).map((clip) => ({
+        sceneId: clip.sceneId,
+        title: clip.title,
+        from: clip.startFrame,
+        durationInFrames: clip.durationInFrames,
+      }));
+    }
+
+    /** Clip edges on every track, the playhead and zero, minus the dragged. */
+    function snapTargets(dragged: string[]): number[] {
+      if (!snapEnabledRef.current) return [];
+      return snapTargetsFromClips({
+        clips: lanesRef.current
+          .flatMap((lane) => namedClips(lane.trackId))
+          .filter((clip) => !dragged.includes(clip.sceneId)),
+        playheadFrame: frameRef.current,
+      });
+    }
+
+    /** Top edge of a track on screen, where the readout sits. */
+    const laneTop = (trackId: string) =>
+      laneRefs.current.get(trackId)?.getBoundingClientRect().top ?? 0;
+
     /**
      * Maps the current pointer to a trim-end duration, then auto-scrolls
      * when the pointer sits in the scrollport edge so the clip can keep growing.
@@ -724,7 +830,7 @@ export function Timeline({
       const el = scrollRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const duration = durationFromTrimPointer({
+      const pointed = durationFromTrimPointer({
         clientX: drag.lastClientX,
         viewportLeft: rect.left,
         viewportWidth: el.clientWidth,
@@ -732,7 +838,39 @@ export function Timeline({
         pixelsPerFrame: pixelsPerFrameRef.current,
         startFrame: drag.originStart,
       });
+      const targets = snapTargets([drag.sceneId]);
+      const end = snapFrame({
+        frame: drag.originStart + pointed,
+        targets,
+        threshold: snapThreshold({
+          pixelsPerFrame: pixelsPerFrameRef.current,
+        }),
+      });
+      const { fps: rate, ripple, contentLength: contents } = editRef.current;
+      const { duration, reason } = trimOutcome({
+        start: drag.originStart,
+        requested: end - drag.originStart,
+        next: namedClips(drag.sourceTrackId)
+          .filter((clip) => clip.from > drag.originStart)
+          .sort((a, b) => a.from - b.from)[0],
+        contentLength: contents?.(drag.sceneId),
+        ripple,
+      });
       drag.previewDuration = duration;
+      setFeedback({
+        x: drag.lastClientX,
+        y: laneTop(drag.sourceTrackId),
+        title: `Length ${formatTimecode({ frame: duration, fps: rate })}`,
+        detail: signedTimecode({
+          frames: duration - drag.originDuration,
+          fps: rate,
+        }),
+        reason,
+        guide: targets.includes(drag.originStart + duration)
+          ? drag.originStart + duration
+          : null,
+        ghost: null,
+      });
       setClipPreview({
         sceneId: drag.sceneId,
         trackId: drag.sourceTrackId,
@@ -789,25 +927,64 @@ export function Timeline({
       }
       drag.moved = true;
 
+      const wanted = Math.round(
+        deltaX / Math.max(0.0001, pixelsPerFrameRef.current),
+      );
+      const threshold = snapThreshold({
+        pixelsPerFrame: pixelsPerFrameRef.current,
+      });
+      const { fps: rate } = editRef.current;
+      const startsAt = (start: number) =>
+        `Starts ${formatTimecode({ frame: start, fps: rate })}`;
+
+      if (drag.mode === "move-group") {
+        const ids = selectedIdsRef.current;
+        const snapped = snapEdges({
+          start: Math.max(0, drag.originStart + wanted),
+          duration: drag.originDuration,
+          targets: snapTargets(ids),
+          threshold,
+        });
+        const delta = snapped.start - drag.originStart;
+        drag.previewDelta = groupMoveDelta({
+          lanes: lanesRef.current.map((lane) => namedClips(lane.trackId)),
+          sceneIds: ids,
+          delta,
+        });
+        const held = drag.previewDelta !== delta;
+        setGroupDelta(drag.previewDelta);
+        setFeedback({
+          x: event.clientX,
+          y: laneTop(drag.sourceTrackId),
+          title: `${ids.length} clips · ${startsAt(drag.originStart + drag.previewDelta)}`,
+          detail: signedTimecode({ frames: drag.previewDelta, fps: rate }),
+          reason:
+            held || drag.originStart + wanted < 0
+              ? "Held back by another clip or the start of the video."
+              : null,
+          guide: held ? null : snapped.line,
+          ghost: null,
+        });
+        return;
+      }
+
       if (drag.mode === "move") {
-        const deltaFrames = Math.round(
-          deltaX / Math.max(0.0001, pixelsPerFrameRef.current),
-        );
         const targetTrackId = trackIdFromClientY(event.clientY);
         drag.targetTrackId = targetTrackId;
-        const lane = lanesRef.current.find(
-          (entry) => entry.trackId === targetTrackId,
-        );
-        drag.previewStart = snapStartFrame({
-          frame: Math.max(0, drag.originStart + deltaFrames),
-          clips: (lane?.clips ?? []).map((clip) => ({
-            sceneId: clip.sceneId,
-            from: clip.startFrame,
-            durationInFrames: clip.durationInFrames,
-          })),
-          excludeSceneId: drag.sceneId,
-          playheadFrame: frameRef.current,
-          snap: snapEnabledRef.current,
+        const snapped = snapEdges({
+          start: Math.max(0, drag.originStart + wanted),
+          duration: drag.originDuration,
+          targets: snapTargets([drag.sceneId]),
+          threshold,
+        });
+        drag.previewStart = snapped.start;
+        const outcome = moveOutcome({
+          sceneId: drag.sceneId,
+          start: snapped.start,
+          duration: drag.originDuration,
+          others: namedClips(targetTrackId),
+          origin:
+            targetTrackId === drag.sourceTrackId ? drag.originStart : undefined,
         });
         onDropTargetTrackChangeRef.current?.(targetTrackId);
         setClipPreview({
@@ -815,6 +992,26 @@ export function Timeline({
           trackId: targetTrackId,
           startFrame: drag.previewStart,
           durationInFrames: drag.originDuration,
+        });
+        setFeedback({
+          x: event.clientX,
+          y: laneTop(targetTrackId),
+          title: startsAt(outcome.landing),
+          detail: signedTimecode({
+            frames: outcome.landing - drag.originStart,
+            fps: rate,
+          }),
+          reason:
+            drag.originStart + wanted < 0
+              ? "This is the start of the video."
+              : outcome.reason,
+          guide: outcome.reason ? null : snapped.line,
+          // Always outlined, so the drop spot is clear, most of all on another row.
+          ghost: {
+            trackId: targetTrackId,
+            start: outcome.landing,
+            duration: drag.originDuration,
+          },
         });
         return;
       }
@@ -849,11 +1046,18 @@ export function Timeline({
       clipDragRef.current = null;
       onDropTargetTrackChangeRef.current?.(null);
       setClipPreview(null);
+      setGroupDelta(null);
+      setFeedback(null);
 
       if (!drag) return;
 
       if (!drag.moved) {
         onSelectSceneRef.current(drag.sceneId);
+        return;
+      }
+
+      if (drag.mode === "move-group") {
+        onMoveGroupRef.current?.({ delta: drag.previewDelta });
         return;
       }
 
@@ -974,6 +1178,17 @@ export function Timeline({
     };
   }, [editable]);
 
+  // Editing can pause mid-drag when the file changes; drop the drag cleanly.
+  useEffect(() => {
+    if (editable) return;
+    clipDragRef.current = null;
+    trackReorderRef.current = null;
+    onDropTargetTrackChangeRef.current?.(null);
+    setClipPreview(null);
+    setGroupDelta(null);
+    setFeedback(null);
+  }, [editable]);
+
   /**
    * Starts a clip move or trim interaction.
    */
@@ -1006,8 +1221,13 @@ export function Timeline({
     } catch {
       // Capture can fail if this pointer is no longer active.
     }
+    // Dragging one of several selected clips moves all of them.
+    const grouped =
+      mode === "move" &&
+      selectedIds.length > 1 &&
+      selectedIds.includes(clip.sceneId);
     clipDragRef.current = {
-      mode,
+      mode: grouped ? "move-group" : mode,
       sceneId: clip.sceneId,
       sourceTrackId: lane.trackId,
       originX: event.clientX,
@@ -1016,6 +1236,7 @@ export function Timeline({
       moved: false,
       previewStart: clip.startFrame,
       previewDuration: clip.durationInFrames,
+      previewDelta: 0,
       targetTrackId: lane.trackId,
       lastClientX: event.clientX,
       pendingScroll: null,
@@ -1312,6 +1533,26 @@ export function Timeline({
     });
   }
 
+  const zoomKeysRef = useRef<(to: "in" | "out" | "fit") => void>(() => {});
+  zoomKeysRef.current = (to) => {
+    if (to === "fit") zoomToFit();
+    else zoomBy({ factor: to === "in" ? 1.5 : 1 / 1.5 });
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (shortcutBlocked(event)) return;
+      const shortcut = shortcutFor(event);
+      if (shortcut?.type !== "zoom") return;
+      event.preventDefault();
+      zoomKeysRef.current(shortcut.to);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const rangeStart = range?.in ?? 0;
+  const rangeEnd = Math.min(last, range?.out ?? last) + 1;
+
   const majorStep = majorRulerStepFrames({ pixelsPerFrame, fps });
   const ticks: number[] = [];
   for (let f = 0; f <= stackDurationInFrames; f += majorStep) {
@@ -1338,12 +1579,30 @@ export function Timeline({
     const isPreview =
       clipPreview?.sceneId === clip.sceneId &&
       clipPreview.trackId === lane.trackId;
-    const startFrame = isPreview ? clipPreview.startFrame : clip.startFrame;
+    const isSelected = selectedIds.includes(clip.sceneId);
+    // With ripple on, later clips move as the one before them is trimmed.
+    let rippleShift = 0;
+    if (
+      rippleEnabled &&
+      clipPreview &&
+      clipDragRef.current?.mode === "trim-end" &&
+      clipPreview.trackId === lane.trackId &&
+      clip.startFrame > clipDragRef.current.originStart
+    ) {
+      rippleShift =
+        clipPreview.durationInFrames - clipDragRef.current.originDuration;
+    }
+    const startFrame = isPreview
+      ? clipPreview.startFrame
+      : clip.startFrame +
+        rippleShift +
+        (isSelected && groupDelta != null ? groupDelta : 0);
     const duration = isPreview
       ? clipPreview.durationInFrames
       : clip.durationInFrames;
     const isDragging =
-      clipDragRef.current?.sceneId === clip.sceneId && isPreview;
+      (clipDragRef.current?.sceneId === clip.sceneId && isPreview) ||
+      (isSelected && groupDelta != null);
     const audioClips = sceneAudio[clip.sceneId] ?? [];
     const hasAudio = audioClips.length > 0;
     const clipWidth = duration * pixelsPerFrame;
@@ -1353,24 +1612,50 @@ export function Timeline({
       hasAudio,
     });
     const KindIcon = CLIP_KIND_ICONS[kind];
+    // Only clips in or near view, and wide enough to keep a readable title.
+    const clipLeft = startFrame * pixelsPerFrame;
+    const hasThumbnail =
+      thumbnails &&
+      kind !== "audio" &&
+      !soundIds.has(lane.trackId) &&
+      clipWidth >= thumbnailWidth + MIN_CLIP_ICON_PX &&
+      clipLeft < scrollMetrics.scrollLeft + 2 * trackWidth &&
+      clipLeft + clipWidth > scrollMetrics.scrollLeft - trackWidth;
     const isTooSmall = isClipTooSmall({
       durationInFrames: duration,
       pixelsPerFrame,
     });
+    const waveform =
+      audioClips.length > 0 ? (
+        <span
+          className={`sb-clip-wave${hasThumbnail ? " is-over-picture" : ""}`}
+          aria-hidden
+        >
+          <ClipWaveform
+            clips={audioClips}
+            width={clipWidth}
+            durationInFrames={duration}
+            fps={fps}
+          />
+        </span>
+      ) : null;
 
     return (
       <div
         key={clip.key}
-        className={`sb-clip-wrap${selectedSceneId === clip.sceneId ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""} is-${kind}`}
-        style={{
-          left: startFrame * pixelsPerFrame,
-          width: clipWidth,
-        }}
+        className={`sb-clip-wrap${isSelected ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""}${hasThumbnail ? " has-thumb" : ""}${highlightIds?.has(clip.sceneId) ? " is-changed" : ""} is-${kind}`}
+        style={
+          {
+            left: startFrame * pixelsPerFrame,
+            width: clipWidth,
+            "--sb-thumb": `${thumbnailWidth}px`,
+          } as CSSProperties
+        }
         onContextMenu={(event) => {
           if (!editable) return;
           event.preventDefault();
           event.stopPropagation();
-          onSelectScene(clip.sceneId);
+          if (!isSelected) onSelectScene(clip.sceneId);
           setClipMenu({
             sceneId: clip.sceneId,
             x: event.clientX,
@@ -1382,6 +1667,7 @@ export function Timeline({
           type="button"
           className="sb-clip"
           title={isTooSmall ? `${clip.title} · zoom in to edit` : undefined}
+          aria-pressed={isSelected}
           aria-label={`${clip.title} · ${CLIP_KIND_LABELS[kind]} · ${duration}f${
             clip.type === "scene" ? " · double-click to edit tracks" : ""
           }`}
@@ -1414,6 +1700,16 @@ export function Timeline({
           onPointerDown={(event) => {
             clearHover();
             if (isTooSmall) return;
+            const adding =
+              event.shiftKey ||
+              event.metaKey ||
+              (event.ctrlKey && !/Mac/.test(navigator.platform));
+            if (adding && editable && event.button === 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              onToggleScene?.(clip.sceneId);
+              return;
+            }
             if (!editable) {
               onSelectScene(clip.sceneId);
               return;
@@ -1436,21 +1732,15 @@ export function Timeline({
           }}
         >
           {/* Waveform sits behind the title so the clip still reads as a scene */}
-          {audioClips.length > 0 ? (
-            <span className="sb-clip-wave" aria-hidden>
-              <ClipWaveform
-                clips={audioClips}
-                width={clipWidth}
-                durationInFrames={duration}
-                fps={fps}
-              />
-            </span>
-          ) : null}
+          {audioClips.length > 0 && !hasThumbnail ? waveform : null}
           {clipWidth >= MIN_CLIP_ICON_PX ? (
             <KindIcon className="sb-clip-icon" size={12} aria-hidden />
           ) : null}
           <span className="sb-clip-title">{clip.title}</span>
         </button>
+        {hasThumbnail ? renderThumbnail?.(clip.sceneId) : null}
+        {/* With a picture, the sound is drawn over it, as on sound clips. */}
+        {audioClips.length > 0 && hasThumbnail ? waveform : null}
         {editable && !isTooSmall ? (
           <div
             className="sb-clip-trim-handle"
@@ -1525,6 +1815,35 @@ export function Timeline({
               <Magnet size={16} />
             </button>
           ) : null}
+          {editable ? (
+            <button
+              type="button"
+              className="sb-icon-btn"
+              aria-pressed={rippleEnabled}
+              aria-label="Ripple editing"
+              title={`Ripple ${rippleEnabled ? "on: later clips move with your edits" : "off: edits leave other clips where they are"} (R)`}
+              onClick={() =>
+                onRippleEnabledChange?.({ enabled: !rippleEnabled })
+              }
+            >
+              <ArrowRightToLine size={16} />
+            </button>
+          ) : null}
+          {range ? (
+            <button
+              type="button"
+              className="sb-range-chip"
+              aria-label="Clear loop range"
+              title="Clear loop range (Alt X)"
+              onClick={() => onClearRange?.()}
+            >
+              <span className="sb-mono">
+                {formatTimecode({ frame: rangeStart, fps })}–
+                {formatTimecode({ frame: rangeEnd - 1, fps })}
+              </span>
+              <X size={12} aria-hidden />
+            </button>
+          ) : null}
         </div>
 
         <div className="sb-transport-center">
@@ -1571,9 +1890,22 @@ export function Timeline({
             {formatTimecode({ frame, fps })} / {formatTimecode({ frame: last, fps })}
           </span>
           <span className="sb-mono">f{frame}</span>
+          {playing && rate !== 1 ? (
+            <span className="sb-mono sb-rate">{rate}×</span>
+          ) : null}
         </div>
 
         <div className="sb-transport-end">
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-pressed={thumbnails}
+            aria-label="Clip thumbnails"
+            title={thumbnails ? "Thumbnails on" : "Thumbnails off"}
+            onClick={() => onThumbnailsChange?.(!thumbnails)}
+          >
+            <ImageIcon size={16} />
+          </button>
           <button
             type="button"
             className="sb-icon-btn"
@@ -1596,10 +1928,19 @@ export function Timeline({
             type="button"
             className="sb-icon-btn"
             aria-label="Fit whole video"
-            title="Fit whole video"
+            title="Fit whole video (Shift Z)"
             onClick={zoomToFit}
           >
             <Maximize2 size={16} />
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            onClick={() => onShowShortcuts?.()}
+          >
+            <Keyboard size={16} />
           </button>
         </div>
       </div>
@@ -1625,6 +1966,18 @@ export function Timeline({
                   Track
                 </button>
               ) : null}
+              {editable ? (
+                <button
+                  type="button"
+                  className="sb-add-track"
+                  aria-label="Add clip"
+                  title="Add a clip from a component at the playhead"
+                  onClick={() => onAddClip?.()}
+                >
+                  <Plus size={12} aria-hidden />
+                  Clip
+                </button>
+              ) : null}
             </div>
             <div className="sb-ruler-viewport">
               <div
@@ -1642,17 +1995,16 @@ export function Timeline({
                 aria-valuemax={last}
                 aria-valuenow={frame}
                 tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowLeft") {
-                    event.preventDefault();
-                    onFrameChange(Math.max(0, frame - 1));
-                  }
-                  if (event.key === "ArrowRight") {
-                    event.preventDefault();
-                    onFrameChange(Math.min(last, frame + 1));
-                  }
-                }}
               >
+                {range ? (
+                  <div
+                    className="sb-range"
+                    style={{
+                      left: rangeStart * pixelsPerFrame,
+                      width: (rangeEnd - rangeStart) * pixelsPerFrame,
+                    }}
+                  />
+                ) : null}
                 {ticks.map((tick, index) => (
                   <div
                     key={tick}
@@ -1690,11 +2042,11 @@ export function Timeline({
                 const isCurrent = selectedTrackId === lane.trackId;
                 const isDropTarget = dropTargetTrackId === lane.trackId;
                 const isReordering = reorderingTrackId === lane.trackId;
-                const rowClass = `sb-timeline-label-row${canReorderTracks && !soundIds.has(lane.trackId) ? " has-reorder" : ""}${soundIds.has(lane.trackId) ? " is-sound" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}`;
+                const rowClass = `${thumbnails ? "has-thumbs " : ""}sb-timeline-label-row${canReorderTracks ? " has-reorder" : ""}${soundIds.has(lane.trackId) ? " is-sound" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}`;
 
                 return (
                   <div key={lane.trackId} className={rowClass}>
-                    {canReorderTracks && !soundIds.has(lane.trackId) ? (
+                    {canReorderTracks ? (
                       <button
                         type="button"
                         className="sb-timeline-reorder-handle"
@@ -1776,12 +2128,28 @@ export function Timeline({
                       if (node) laneRefs.current.set(lane.trackId, node);
                       else laneRefs.current.delete(lane.trackId);
                     }}
-                    className={`sb-lane${soundIds.has(lane.trackId) ? " is-sound" : ""}${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}`}
+                    className={`sb-lane${thumbnails ? " has-thumbs" : ""}${soundIds.has(lane.trackId) ? " is-sound" : ""}${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}`}
                     data-track-id={lane.trackId}
                   >
                     {lane.clips.map((clip) => renderClip({ clip, lane }))}
+                    {feedback?.ghost?.trackId === lane.trackId ? (
+                      <div
+                        className="sb-ghost"
+                        style={{
+                          left: feedback.ghost.start * pixelsPerFrame,
+                          width: feedback.ghost.duration * pixelsPerFrame,
+                        }}
+                      />
+                    ) : null}
                   </div>
                 ))}
+
+                {feedback?.guide != null ? (
+                  <div
+                    className="sb-snap-guide"
+                    style={{ left: feedback.guide * pixelsPerFrame }}
+                  />
+                ) : null}
 
                 {/* Playhead stem through lanes; diamond lives on the pinned ruler */}
                 <div className="sb-playhead" style={{ left: playheadLeft }}>
@@ -1804,6 +2172,7 @@ export function Timeline({
           />
         </div>
       </div>
+      {feedback ? <DragReadout feedback={feedback} /> : null}
       {hover && !playing && !clipPreview
         ? renderHoverPreview?.(hover)
         : null}
@@ -1812,13 +2181,18 @@ export function Timeline({
           x={clipMenu.x}
           y={clipMenu.y}
           canDelete={canDeleteClip}
+          count={menuIds.length}
           onDuplicate={() => {
-            onDuplicateScene?.({ sceneId: clipMenu.sceneId });
+            onDuplicateScenes?.({ sceneIds: menuIds });
             setClipMenu(null);
           }}
-          onDelete={() => {
+          onLoop={() => {
+            onLoopClips?.(menuIds);
+            setClipMenu(null);
+          }}
+          onDelete={({ ripple }) => {
             if (!canDeleteClip) return;
-            onDeleteScene?.({ sceneId: clipMenu.sceneId });
+            onDeleteScenes?.({ sceneIds: menuIds, ripple });
             setClipMenu(null);
           }}
           onClose={() => setClipMenu(null)}

@@ -32,6 +32,16 @@ describe("track order", () => {
     ]);
   });
 
+  it("lets sound tracks swap with each other", () => {
+    expect(
+      fileOrder({
+        fileIds: ["graphics", "music", "voice"],
+        soundIds: new Set(["music", "voice"]),
+        screenIds: ["graphics", "voice", "music"],
+      }),
+    ).toEqual(["graphics", "voice", "music"]);
+  });
+
   it("rearranges layers without moving sound in the file", () => {
     expect(
       fileOrder({

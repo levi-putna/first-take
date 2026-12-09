@@ -6,17 +6,20 @@ import {
   isSceneClip,
   listAllClips,
   validateUniqueClipIds,
+  validateSceneDurations,
   validateVideoFile,
   videoManifestSchema,
   type Clip,
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
 import { sameManifestPath, type PreviewProject } from "./discover-projects.js";
+import { readNotes, writeAgentContext, writeNotes } from "./agent-files.js";
 import { listSceneAudioSources } from "./scene-audio.js";
 import { tryServeAsset } from "./serve-assets.js";
 import {
   loadProjectState,
   readComponentSources,
+  listComponentFiles,
   readRevision,
   writeFileAtomic,
 } from "./project-state.js";
@@ -28,6 +31,8 @@ import { isLocalHost, writeRefusal } from "./request-guard.js";
 export type PreviewSession = {
   getManifestPath: () => string;
   getAssetsRoot: () => string;
+  /** Folder an agent works from; holds `.first-take/context.json`. */
+  getContextRoot: () => string;
   listProjects: () => PreviewProject[];
   openProject: (params: { manifestPath: string }) =>
     | { ok: true }
@@ -486,7 +491,10 @@ export function saveStudioChangesToManifestFile({
         ),
       };
     }
-    const errors = [...validateUniqueClipIds(parsed.data)];
+    const errors = [
+      ...validateUniqueClipIds(parsed.data),
+      ...validateSceneDurations(parsed.data),
+    ];
     if (!parsed.data.tracks.some((track) => track.clips.length > 0)) {
       errors.push("At least one track must contain a clip");
     }
@@ -789,6 +797,78 @@ export function previewApiPlugin({
             body: result.ok
               ? {
                   sources: readComponentSources({
+                    state: loadProjectState({
+                      manifestPath,
+                      fallback: result.manifest,
+                    }),
+                  }),
+                }
+              : { ok: false, errors: result.errors },
+          });
+          return;
+        }
+
+        if (method === "GET" && pathname === "/__storyboard/notes") {
+          sendJson({
+            res,
+            status: 200,
+            body: {
+              ok: true,
+              notes: readNotes({ manifestPath: session.getManifestPath() }),
+            },
+          });
+          return;
+        }
+
+        if (
+          method === "POST" &&
+          (pathname === "/__storyboard/notes" ||
+            pathname === "/__storyboard/context")
+        ) {
+          void (async () => {
+            try {
+              const body = (await readJsonBody({ req })) as {
+                notes?: unknown;
+                context?: unknown;
+              };
+              const result =
+                pathname === "/__storyboard/notes"
+                  ? writeNotes({
+                      manifestPath: session.getManifestPath(),
+                      notes: body.notes,
+                    })
+                  : writeAgentContext({
+                      root: session.getContextRoot(),
+                      manifestPath: session.getManifestPath(),
+                      context: body.context,
+                    });
+              sendJson({ res, status: result.ok ? 200 : 400, body: result });
+            } catch (err) {
+              sendJson({
+                res,
+                status: 400,
+                body: {
+                  ok: false,
+                  errors: [err instanceof Error ? err.message : String(err)],
+                },
+              });
+            }
+          })();
+          return;
+        }
+
+        if (method === "GET" && pathname === "/__storyboard/components") {
+          const manifestPath = session.getManifestPath();
+          const result = validateVideoFile({
+            manifestPath,
+            checkAssets: false,
+          });
+          sendJson({
+            res,
+            status: result.ok ? 200 : 400,
+            body: result.ok
+              ? {
+                  components: listComponentFiles({
                     state: loadProjectState({
                       manifestPath,
                       fallback: result.manifest,

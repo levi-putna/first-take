@@ -50,7 +50,10 @@ export function DetailsSidebar({
   onTrackDescriptionChange,
   onTrackMoveUp,
   onTrackMoveDown,
+  ripple = false,
 }: {
+  /** Ripple editing: a longer clip pushes the next one instead of stopping. */
+  ripple?: boolean;
   manifest: VideoManifest;
   compositionDuration: number;
   fullLanes: TimelineLane[];
@@ -211,7 +214,7 @@ export function DetailsSidebar({
             key={selectedClip.id}
             clip={selectedClip}
             fps={manifest.fps}
-            {...durationLimit({ lanes: clipLanes, clip: selectedClip })}
+            {...durationLimit({ lanes: clipLanes, clip: selectedClip, ripple })}
             props={selectedProps}
             onPropChange={onPropChange}
             onTitleChange={(title) =>
@@ -672,11 +675,15 @@ function DurationField({
 function durationLimit({
   lanes,
   clip,
+  ripple,
 }: {
   lanes: TimelineLane[];
   clip: Clip;
+  ripple: boolean;
 }): { maxDurationInFrames: number | null; limitReason: string } {
-  const room = maxClipDurationInFrames({ lanes, sceneId: clip.id });
+  const room = ripple
+    ? null
+    : maxClipDurationInFrames({ lanes, sceneId: clip.id });
   const contents = isSceneClip(clip)
     ? sceneIntrinsicDurationInFrames({ scene: clip })
     : null;

@@ -72,6 +72,19 @@ npx first-take render video.json --format=16x9
 
 ---
 
+## Working alongside the preview
+
+When the person has `first-take preview` open, the studio tells you where they are:
+
+| File | What it holds |
+|------|---------------|
+| `.first-take/context.json` | The selected clips (id, title, component file, track, start and end as time and frames, props) and the playhead, plus what plays at the playhead. Written within about half a second of any change. **Ignore it if `editorOpen` is `false` or `updatedAt` is old.** Never edit or commit it; the folder ignores itself. |
+| `<video>.notes.json` (beside `video.json`) | Review notes the person left: `text`, optional `clipId` and `frame`, and `status` (`open` or `done`). Work through the open ones, then set `"status": "done"` (keep the rest of the file as it is). |
+
+So "fix this title" or "make the second one longer" means the clip in `selected`, and "here" means the playhead. Edit `video.json` and component files as usual: the preview reloads by itself, pauses the person's editing while your changes land, outlines what you changed, and offers them a one-click revert. Save `video.json` in one write (write a temporary file and rename it) so the preview never reads half a file.
+
+---
+
 ## Project layout
 
 ```

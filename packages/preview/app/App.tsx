@@ -8,6 +8,7 @@ import {
 import {
   isComponentClip,
   isSceneClip,
+  sceneIntrinsicDurationInFrames,
   listAllClips,
   mergeClipProps,
   totalDurationInFrames,
@@ -19,11 +20,25 @@ import {
 } from "@levi-putna/storyboard-schema";
 import { CompositionFromManifest } from "@levi-putna/storyboard-transitions";
 import { ClipErrorBoundary, guardComponents } from "./ClipErrorBoundary";
-import { ClipHoverPreview } from "./ClipHoverPreview";
-import { fileOrder, screenOrder, soundTrackIds } from "./trackOrder";
+import { ClipHoverPreview, ClipPicture } from "./ClipHoverPreview";
+import { AddClipDialog } from "./AddClipDialog";
+import { ClipThumbnail, thumbnailWidth } from "./ClipThumbnail";
+import { fileOrder, screenOrder } from "./trackOrder";
+import { useStableSoundIds } from "./useStableSoundIds";
 import { classifyExternalChange } from "./externalChange";
 import { useServerConnected, type Project } from "./projectStore";
-import { StudioNotices } from "./StudioNotices";
+import { Check, ClipboardCopy, StickyNote } from "lucide-react";
+import { StudioNotices, useCopy } from "./StudioNotices";
+import {
+  changedClips,
+  clipsWithNewCode,
+  describeChange,
+  type ChangeSummary,
+} from "./agentChange";
+import { buildAgentContext, formatForAgent, indexClips } from "./agentContext";
+import { NotesPanel } from "./NotesPanel";
+import { formatNotesForAgent, useReviewNotes } from "./reviewNotes";
+import { useRenderErrors } from "./renderErrors";
 import { DetailsSidebar } from "./DetailsSidebar";
 import {
   PreviewToolbar,
@@ -32,6 +47,16 @@ import {
 } from "./PreviewToolbar";
 import { FormatSwitcher } from "./FormatSwitcher";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import {
+  advanceFrame,
+  markRange,
+  nextCut,
+  playBounds,
+  type LoopRange,
+} from "./loopRange";
+import { shortcutBlocked, shortcutFor, type Shortcut } from "./shortcuts";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { MultiSelectionPanel } from "./MultiSelectionPanel";
 import { Timeline } from "./Timeline";
 import { timelineZoomMemoryKey } from "./focusPath";
 import { useSceneAudio } from "./useSceneAudio";
@@ -45,6 +70,11 @@ import {
   DOCK_MIN_HEIGHT,
   persistAutoSaveEnabled,
   persistSnapEnabled,
+  persistRippleEnabled,
+  persistThumbnailsEnabled,
+  readStoredThumbnailsEnabled,
+  THUMBNAIL_LANE_EXTRA,
+  readStoredRippleEnabled,
   readStoredAutoSaveEnabled,
   readStoredDockHeight,
   readStoredSidebarWidth,
@@ -58,12 +88,14 @@ import {
   addTrack,
   applyScenePropOverrides,
   clipTreeIds,
-  deleteScene,
   diffScenePropOverrides,
   duplicateScene,
   findClipById,
   findSceneLocation,
+  insertClip,
+  moveClipsBy,
   moveScene,
+  removeClips,
   reorderTracks,
   studioManifestEqual,
   timelineStructureEqual,
@@ -87,7 +119,10 @@ const isEmbed =
   new URLSearchParams(window.location.search).has("embed");
 
 /** Wait for typing/coalesced edits to settle before writing video.json. */
+let codeVersions = 0;
 const AUTO_SAVE_MS = 500;
+/** How long video.json must stay still before editing resumes. */
+const AGENT_QUIET_MS = 2000;
 
 /**
  * Parse JSON from a studio API response. Unknown POST routes come back as an
@@ -143,6 +178,8 @@ export function App({ project }: { project: Project }) {
       }),
     [project.components, project.componentErrors],
   );
+  // New component code gets a fresh try, even when video.json is unchanged.
+  const codeVersion = useMemo(() => ++codeVersions, [components]);
   const [formatId, setFormatId] = useState(manifest.formats[0].id);
   const format =
     manifest.formats.find((entry) => entry.id === formatId) ?? manifest.formats[0];
@@ -169,13 +206,44 @@ export function App({ project }: { project: Project }) {
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const sidebarResizeStart = useRef({ x: 0, width: SIDEBAR_DEFAULT_WIDTH });
+  /**
+   * True while video.json is being changed from outside (usually an agent).
+   * Edits made in the studio are refused so they cannot collide with it.
+   */
+  const [agentBusy, setAgentBusy] = useState(false);
+  const agentBusyRef = useRef(false);
+  agentBusyRef.current = agentBusy;
+  const busyTimerRef = useRef<number | null>(null);
+  function markOutsideActivity() {
+    setAgentBusy(true);
+    agentBusyRef.current = true;
+    if (busyTimerRef.current != null) window.clearTimeout(busyTimerRef.current);
+    busyTimerRef.current = window.setTimeout(() => {
+      busyTimerRef.current = null;
+      setAgentBusy(false);
+    }, AGENT_QUIET_MS);
+  }
+  function resumeEditing() {
+    if (busyTimerRef.current != null) window.clearTimeout(busyTimerRef.current);
+    busyTimerRef.current = null;
+    agentBusyRef.current = false;
+    setAgentBusy(false);
+  }
+  /** What the last outside change did, for highlighting and reverting. */
+  const [agentChange, setAgentChange] = useState<{
+    before: VideoManifest | null;
+    after: VideoManifest | null;
+    summary: ChangeSummary | null;
+    codeIds: string[];
+    codeClips: number;
+  } | null>(null);
   const {
     present: studioPresent,
     canUndo,
     canRedo,
-    commit: commitStudio,
-    undo: undoStudio,
-    redo: redoStudio,
+    commit: rawCommitStudio,
+    undo: rawUndoStudio,
+    redo: rawRedoStudio,
     reset: resetStudio,
     replacePresent: replaceStudioPresent,
   } = useEditHistory({
@@ -184,6 +252,17 @@ export function App({ project }: { project: Project }) {
       propOverrides: {},
     },
   });
+  // Every studio edit passes through these, so none can land while paused.
+  const commitStudio: typeof rawCommitStudio = (args) => {
+    if (agentBusyRef.current) return;
+    rawCommitStudio(args);
+  };
+  const undoStudio = () => {
+    if (!agentBusyRef.current) rawUndoStudio();
+  };
+  const redoStudio = () => {
+    if (!agentBusyRef.current) rawRedoStudio();
+  };
   const workingManifest = studioPresent.workingManifest;
   const propOverrides = studioPresent.propOverrides;
   const studioPresentRef = useRef(studioPresent);
@@ -211,7 +290,22 @@ export function App({ project }: { project: Project }) {
       }),
     [workingManifest, requestedFocus],
   );
-  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
+  /** Selected clips; the last one picked drives the details panel. */
+  const [selection, setSelection] = useState<string[]>([]);
+  const selectedSceneId = selection[selection.length - 1] ?? null;
+  const setSelectedSceneId = useCallback(
+    (clipId: string | null) => setSelection(clipId ? [clipId] : []),
+    [],
+  );
+  const [rippleEnabled, setRippleEnabled] = useState(readStoredRippleEnabled);
+  const [range, setRange] = useState<LoopRange>(null);
+  /** Playback speed; negative plays backwards. */
+  const [rate, setRate] = useState(1);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [addingClip, setAddingClip] = useState(false);
+  const [thumbnails, setThumbnails] = useState(readStoredThumbnailsEnabled);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [isolatedSceneId, setIsolatedSceneId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -280,14 +374,11 @@ export function App({ project }: { project: Project }) {
     () => timelineLanes({ manifest: focusedManifest }),
     [focusedManifest],
   );
-  const soundIds = useMemo(
-    () =>
-      soundTrackIds({
-        lanes: focusedLanes,
-        sources: componentSources,
-      }),
-    [focusedLanes, componentSources],
-  );
+  const soundIds = useStableSoundIds({
+    lanes: focusedLanes,
+    sources: componentSources,
+    resetKey: workingManifest.slug,
+  });
   /** Visual layers as listed on the timeline, front first. */
   const layerIds = screenOrder({
     fileIds: focusedLanes.map((lane) => lane.trackId),
@@ -331,9 +422,22 @@ export function App({ project }: { project: Project }) {
 
     if (change === "conflict") {
       setConflict(true);
+      markOutsideActivity();
       return;
     }
     if (change === "reload") {
+      const before = applyScenePropOverrides({
+        manifest: present.workingManifest,
+        overrides: present.propOverrides,
+      });
+      setAgentChange((current) => ({
+        before,
+        after: manifest,
+        summary: changedClips({ before, after: manifest }),
+        codeIds: current?.codeIds ?? [],
+        codeClips: current?.codeClips ?? 0,
+      }));
+      markOutsideActivity();
       loadDiskVersion();
       return;
     }
@@ -355,13 +459,140 @@ export function App({ project }: { project: Project }) {
     setConflict(false);
   }, [project.revision, saving]);
 
+  // Edited component code reloads by itself; note which clips it affects.
+  const seenComponentsRef = useRef(project.components);
+  useEffect(() => {
+    const code = clipsWithNewCode({
+      before: seenComponentsRef.current,
+      after: project.components,
+      manifest: workingManifest,
+    });
+    seenComponentsRef.current = project.components;
+    if (code.ids.length === 0) return;
+    setAgentChange((current) => ({
+      before: current?.before ?? null,
+      after: current?.after ?? null,
+      summary: current?.summary ?? null,
+      codeIds: code.ids,
+      codeClips: code.clips,
+    }));
+  }, [project.components]);
+
+  // Your own edit makes "revert" unsafe, and a code-only note fades away.
+  useEffect(() => {
+    if (!agentChange) return;
+    if (
+      agentChange.after &&
+      !studioManifestEqual({ left: agentChange.after, right: mergedWorking })
+    ) {
+      setAgentChange(null);
+      return;
+    }
+    if (agentChange.after) return;
+    const timer = window.setTimeout(() => setAgentChange(null), 15000);
+    return () => window.clearTimeout(timer);
+  }, [agentChange, mergedWorking]);
+
+  const highlightIds = useMemo(
+    () =>
+      agentChange
+        ? new Set([...(agentChange.summary?.ids ?? []), ...agentChange.codeIds])
+        : undefined,
+    [agentChange],
+  );
+
+  function revertOutsideChange() {
+    const before = agentChange?.before;
+    setAgentChange(null);
+    if (before) {
+      // Props are edited as overrides on top of the working manifest.
+      commitStudio({
+        next: {
+          workingManifest: before,
+          propOverrides: diffScenePropOverrides({
+            from: mergedWorking,
+            to: before,
+          }),
+        },
+      });
+    }
+  }
+
+  // Tell a coding agent what is selected and where the playhead is.
+  const agentContext = () =>
+    buildAgentContext({
+      manifest: mergedWorking,
+      file: project.manifestPath,
+      formatId: format.id,
+      selection,
+      focusStack,
+      frame,
+    });
+  const agentContextRef = useRef(agentContext);
+  agentContextRef.current = agentContext;
+  const sentContextRef = useRef("");
+  const contextTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (isEmbed || contextTimerRef.current != null) return;
+    // At most one write every 400 ms, so playback does not flood the server.
+    contextTimerRef.current = window.setTimeout(() => {
+      contextTimerRef.current = null;
+      const context = agentContextRef.current();
+      const unchanged = JSON.stringify({ ...context, updatedAt: "" });
+      if (unchanged === sentContextRef.current) return;
+      sentContextRef.current = unchanged;
+      void fetch("/__storyboard/context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ context }),
+      }).catch(() => undefined);
+    }, 400);
+  }, [mergedWorking, selection, focusStack, frame, format.id]);
+  useEffect(() => {
+    if (isEmbed) return;
+    const onHide = () => {
+      navigator.sendBeacon(
+        "/__storyboard/context",
+        new Blob(
+          [
+            JSON.stringify({
+              context: { editorOpen: false, updatedAt: new Date().toISOString() },
+            }),
+          ],
+          { type: "application/json" },
+        ),
+      );
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, []);
+
+  const { copied: headerCopied, copy: copyText } = useCopy();
+  const reviewNotes = useReviewNotes();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const clipIndex = useMemo(
+    () => new Map(indexClips({ manifest: mergedWorking }).map((e) => [e.id, e])),
+    [mergedWorking],
+  );
+  const renderProblems = useRenderErrors();
+  const componentProblems = useMemo(
+    () => [
+      ...Object.entries(project.componentErrors).map(([name, message]) => ({
+        name,
+        message,
+      })),
+      ...renderProblems,
+    ],
+    [project.componentErrors, renderProblems],
+  );
+
   // A selected or isolated clip can disappear through undo or an outside edit.
   useEffect(() => {
     const exists = (clipId: string) =>
       findClipById({ manifest: workingManifest, clipId }) != null;
     if (isolatedSceneId && !exists(isolatedSceneId)) setIsolatedSceneId(null);
-    if (selectedSceneId && !exists(selectedSceneId)) setSelectedSceneId(null);
-  }, [workingManifest, isolatedSceneId, selectedSceneId]);
+    if (!selection.every(exists)) setSelection(selection.filter(exists));
+  }, [workingManifest, isolatedSceneId, selection]);
 
   // Warn before closing when edits cannot reach the file by themselves.
   useEffect(() => {
@@ -576,8 +807,10 @@ export function App({ project }: { project: Project }) {
    */
   function commitFocusedEdit({
     edit,
+    ripple = rippleEnabled,
   }: {
     edit: (focused: VideoManifest) => VideoManifest;
+    ripple?: boolean;
   }) {
     commitManifest({
       updater: (current) =>
@@ -585,6 +818,7 @@ export function App({ project }: { project: Project }) {
           manifest: current,
           focusStack,
           edit,
+          ripple,
         }),
     });
   }
@@ -628,8 +862,8 @@ export function App({ project }: { project: Project }) {
             sceneId,
             targetTrackId,
             startFrame,
-            playheadFrame: frame,
-            snap: snapEnabled,
+            // The drag preview has already snapped to what you saw.
+            snap: false,
           }),
       });
       setSaveError(null);
@@ -642,10 +876,15 @@ export function App({ project }: { project: Project }) {
    * Move a layer one row up (-1) or down (1) as shown on the timeline.
    */
   function shiftTrack({ trackId, by }: { trackId: string; by: 1 | -1 }) {
-    const screenIds = [...layerIds];
+    const screenIds = screenOrder({
+      fileIds: focusedManifest.tracks.map((track) => track.id),
+      soundIds,
+    });
     const from = screenIds.indexOf(trackId);
     const to = from + by;
     if (from < 0 || to < 0 || to >= screenIds.length) return;
+    // Layers and sound tracks keep to their own group.
+    if (soundIds.has(screenIds[from]!) !== soundIds.has(screenIds[to]!)) return;
     [screenIds[from], screenIds[to]] = [screenIds[to], screenIds[from]];
     const trackIds = fileOrder({
       fileIds: focusedManifest.tracks.map((track) => track.id),
@@ -690,6 +929,7 @@ export function App({ project }: { project: Project }) {
             manifest: focused,
             sceneId,
             durationInFrames,
+            ripple: rippleEnabled,
           }),
       });
       setSaveError(null);
@@ -699,31 +939,32 @@ export function App({ project }: { project: Project }) {
   }
 
   /**
-   * Duplicate the focused clip onto the same track, placed after it.
+   * Duplicate clips, each onto its own track after the original.
    */
-  function applyDuplicateScene({ sceneId }: { sceneId: string }) {
+  function applyDuplicateScenes({ sceneIds }: { sceneIds: string[] }) {
     try {
-      const reservedIds = listAllClips(workingManifest).map((clip) => clip.id);
-      let clipId = "";
-      let idMap: Record<string, string> = {};
-      const nextManifest = withFocusedTracks({
-        manifest: workingManifest,
-        focusStack,
-        edit: (focused) => {
-          const result = duplicateScene({
-            manifest: focused,
-            sceneId,
-            reservedIds,
-          });
-          clipId = result.clipId;
-          idMap = result.idMap;
-          return result.manifest;
-        },
-      });
       const nextOverrides = { ...propOverrides };
-      for (const [fromId, toId] of Object.entries(idMap)) {
-        const props = propOverrides[fromId];
-        if (props) nextOverrides[toId] = { ...props };
+      const copies: string[] = [];
+      let nextManifest = workingManifest;
+      for (const sceneId of sceneIds) {
+        const reservedIds = listAllClips(nextManifest).map((clip) => clip.id);
+        nextManifest = withFocusedTracks({
+          manifest: nextManifest,
+          focusStack,
+          edit: (focused) => {
+            const result = duplicateScene({
+              manifest: focused,
+              sceneId,
+              reservedIds,
+            });
+            copies.push(result.clipId);
+            for (const [fromId, toId] of Object.entries(result.idMap)) {
+              const props = propOverrides[fromId];
+              if (props) nextOverrides[toId] = { ...props };
+            }
+            return result.manifest;
+          },
+        });
       }
       commitStudio({
         next: {
@@ -731,7 +972,7 @@ export function App({ project }: { project: Project }) {
           propOverrides: nextOverrides,
         },
       });
-      setSelectedSceneId(clipId);
+      setSelection(copies);
       setSelectedTrackId(null);
       setSaveError(null);
     } catch (err) {
@@ -740,26 +981,34 @@ export function App({ project }: { project: Project }) {
   }
 
   /**
-   * Delete the focused clip without rippling later start frames.
+   * Delete clips, leaving gaps or (with ripple) closing them.
    */
-  function applyDeleteScene({ sceneId }: { sceneId: string }) {
+  function applyDeleteScenes({
+    sceneIds,
+    ripple,
+  }: {
+    sceneIds: string[];
+    ripple: boolean;
+  }) {
     try {
-      const location = findSceneLocation({
-        manifest: focusedManifest,
-        sceneId,
+      const locations = sceneIds.map((sceneId) => {
+        const location = findSceneLocation({
+          manifest: focusedManifest,
+          sceneId,
+        });
+        if (!location) throw new Error(`Unknown scene "${sceneId}"`);
+        return location;
       });
-      if (!location) {
-        throw new Error(`Unknown scene "${sceneId}"`);
-      }
-      const removedIds = clipTreeIds({ clip: location.scene });
       const nextManifest = withFocusedTracks({
         manifest: workingManifest,
         focusStack,
-        edit: (focused) => deleteScene({ manifest: focused, sceneId }),
+        ripple,
+        edit: (focused) =>
+          removeClips({ manifest: focused, sceneIds, ripple }),
       });
       const nextOverrides = { ...propOverrides };
-      for (const id of removedIds) {
-        delete nextOverrides[id];
+      for (const { scene } of locations) {
+        for (const id of clipTreeIds({ clip: scene })) delete nextOverrides[id];
       }
       commitStudio({
         next: {
@@ -767,12 +1016,140 @@ export function App({ project }: { project: Project }) {
           propOverrides: nextOverrides,
         },
       });
-      setSelectedSceneId(null);
-      setSelectedTrackId(location.track.id);
+      setSelection([]);
+      setSelectedTrackId(locations[0]?.track.id ?? null);
       setSaveError(null);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /**
+   * Move several clips by the same number of frames.
+   */
+  function applyMoveGroup({ delta }: { delta: number }) {
+    commitFocusedEdit({
+      edit: (focused) =>
+        moveClipsBy({ manifest: focused, sceneIds: selection, delta }),
+    });
+  }
+
+  /**
+   * Put a component from the dialog on a track at the playhead.
+   */
+  function addClip({ trackId, clip }: { trackId: string; clip: Clip }) {
+    let start = frame;
+    commitFocusedEdit({
+      edit: (focused) => {
+        const result = insertClip({
+          manifest: focused,
+          trackId,
+          clip,
+          startFrame: frame,
+        });
+        start = result.startFrame;
+        return result.manifest;
+      },
+    });
+    setSelectedTrackId(null);
+    setSelection([clip.id]);
+    setPlaying(false);
+    setFrame(start);
+  }
+
+  /**
+   * The track the add dialog offers first: the selected one, else the front
+   * layer with room at the playhead.
+   */
+  function defaultAddTrackId(): string {
+    if (focusedLanes.some((lane) => lane.trackId === selectedTrackId)) {
+      return selectedTrackId!;
+    }
+    const free = layerIds.find((id) =>
+      focusedLanes
+        .find((lane) => lane.trackId === id)
+        ?.clips.every(
+          (clip) =>
+            frame < clip.startFrame ||
+            frame >= clip.startFrame + clip.durationInFrames,
+        ),
+    );
+    return free ?? layerIds[0] ?? focusedLanes[0]!.trackId;
+  }
+
+  /**
+   * Add or remove a clip from the selection without moving the playhead.
+   */
+  function toggleSelected({ sceneId }: { sceneId: string }) {
+    setSelectedTrackId(null);
+    setPlaying(false);
+    setSelection((current) =>
+      current.includes(sceneId)
+        ? current.filter((id) => id !== sceneId)
+        : [...current, sceneId],
+    );
+  }
+
+  /**
+   * Repeat the stretch of timeline covered by some clips.
+   */
+  function loopClips({ sceneIds }: { sceneIds: string[] }) {
+    const clips = focusedLanes
+      .flatMap((lane) => lane.clips)
+      .filter((clip) => sceneIds.includes(clip.sceneId));
+    if (clips.length === 0 || isolatedSceneId) return;
+    const start = Math.min(...clips.map((clip) => clip.startFrame));
+    const end = Math.max(
+      ...clips.map((clip) => clip.startFrame + clip.durationInFrames - 1),
+    );
+    setRange({ in: start, out: end });
+    setLoop(true);
+    setFrame(start);
+  }
+
+  /**
+   * Set one edge of the loop range at the playhead, and start looping it.
+   */
+  function markLoopEdge({ edge }: { edge: "in" | "out" }) {
+    setRange((current) => markRange({ range: current, edge, frame }));
+    setLoop(true);
+  }
+
+  /**
+   * Toggle ripple editing and remember the preference.
+   */
+  function handleRippleEnabledChange({ enabled }: { enabled: boolean }) {
+    setRippleEnabled(enabled);
+    persistRippleEnabled({ enabled });
+  }
+
+  /**
+   * Start or pause at normal speed.
+   */
+  function changePlaying(next: boolean) {
+    setRate(1);
+    setPlaying(next);
+  }
+
+  /**
+   * J, K and L: each further press in the same direction doubles the speed.
+   */
+  function shuttle({ direction }: { direction: -1 | 0 | 1 }) {
+    if (direction === 0) {
+      changePlaying(false);
+      return;
+    }
+    const faster = playing && Math.sign(rate) === direction;
+    setRate(faster ? Math.max(-4, Math.min(4, rate * 2)) : direction);
+    setPlaying(true);
+  }
+
+  /**
+   * Stop and move the playhead.
+   */
+  function seek(next: number) {
+    setPlaying(false);
+    setFrame(Math.max(0, Math.min(Math.max(0, duration - 1), next)));
   }
 
   /**
@@ -926,17 +1303,32 @@ export function App({ project }: { project: Project }) {
     };
   }, [duration]);
 
-  // Pressing play at the end starts again from the beginning.
+  const bounds = playBounds({ range, duration, loop });
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
+
+  // A range belongs to the timeline it was marked on.
+  const timelineKey = `${focusStack.join("/")}:${isolatedSceneId ?? ""}`;
+  useEffect(() => setRange(null), [timelineKey]);
+
+  // Playing from outside the covered frames starts at the right end of them.
   useEffect(() => {
     if (isEmbed || !playing) return;
-    setFrame((current) => (current >= duration - 1 ? 0 : current));
+    const { start, end } = boundsRef.current;
+    setFrame((current) => {
+      if (rateRef.current < 0) {
+        return current <= start || current > end ? end : current;
+      }
+      return current >= end || current < start ? start : current;
+    });
   }, [playing]);
 
-  // Play advances integer frames at fps.
+  // Play advances integer frames at fps, times the playback speed.
   useEffect(() => {
     if (isEmbed) return;
     if (!playing) {
       lastTs.current = null;
+      accum.current = 0;
       return;
     }
     let raf = 0;
@@ -944,18 +1336,19 @@ export function App({ project }: { project: Project }) {
       if (lastTs.current == null) lastTs.current = ts;
       const delta = (ts - lastTs.current) / 1000;
       lastTs.current = ts;
-      accum.current += delta * config.fps;
+      accum.current += delta * config.fps * Math.abs(rateRef.current);
       if (accum.current >= 1) {
         const steps = Math.floor(accum.current);
         accum.current -= steps;
         setFrame((current) => {
-          const next = current + steps;
-          if (next >= duration) {
-            if (loopRef.current) return next % Math.max(1, duration);
-            setPlaying(false);
-            return Math.max(0, duration - 1);
-          }
-          return next;
+          const next = advanceFrame({
+            ...boundsRef.current,
+            frame: current,
+            steps: steps * Math.sign(rateRef.current),
+            loop: loopRef.current,
+          });
+          if (next.stop) setPlaying(false);
+          return next.frame;
         });
       }
       raf = requestAnimationFrame(tick);
@@ -1012,15 +1405,77 @@ export function App({ project }: { project: Project }) {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  // Space toggles playback unless a field is focused.
+  // Editor keys. Zoom keys are handled by the timeline itself.
+  const shortcutRef = useRef<(shortcut: Shortcut) => boolean>(() => false);
+  shortcutRef.current = (shortcut) => {
+    const editable = !isolatedSceneId && !agentBusy;
+    switch (shortcut.type) {
+      case "play-toggle":
+        changePlaying(!playing);
+        return true;
+      case "shuttle":
+        shuttle({ direction: shortcut.direction });
+        return true;
+      case "step":
+        seek(frame + shortcut.frames);
+        return true;
+      case "cut":
+        seek(
+          nextCut({
+            clips: lanes.flatMap((lane) => lane.clips),
+            frame,
+            direction: shortcut.direction,
+            last: Math.max(0, duration - 1),
+          }),
+        );
+        return true;
+      case "go":
+        seek(shortcut.to === "start" ? 0 : duration - 1);
+        return true;
+      case "mark":
+        if (shortcut.edge === "clear") setRange(null);
+        else if (shortcut.edge === "clip") loopClips({ sceneIds: selection });
+        else markLoopEdge({ edge: shortcut.edge });
+        return true;
+      case "delete":
+        if (!editable || selection.length === 0) return false;
+        applyDeleteScenes({
+          sceneIds: selection,
+          ripple: shortcut.ripple || rippleEnabled,
+        });
+        return true;
+      case "duplicate":
+        if (!editable || selection.length === 0) return false;
+        applyDuplicateScenes({ sceneIds: selection });
+        return true;
+      case "select-all":
+        if (!editable) return false;
+        setSelectedTrackId(null);
+        setSelection(
+          focusedLanes.flatMap((lane) => lane.clips.map((c) => c.sceneId)),
+        );
+        return true;
+      case "toggle":
+        if (shortcut.option === "snap") {
+          handleSnapEnabledChange({ enabled: !snapEnabled });
+        } else {
+          handleRippleEnabledChange({ enabled: !rippleEnabled });
+        }
+        return true;
+      case "help":
+        setHelpOpen(true);
+        return true;
+      default:
+        return false;
+    }
+  };
+
   useEffect(() => {
     if (isEmbed) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || isInDialog(event)) return;
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      event.preventDefault();
-      setPlaying((value) => !value);
+      if (shortcutBlocked(event)) return;
+      const shortcut = shortcutFor(event);
+      if (shortcut && shortcutRef.current(shortcut)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1197,7 +1652,11 @@ export function App({ project }: { project: Project }) {
   const dockHeight =
     userDockHeight != null
       ? clampDockHeight({ height: userDockHeight, shellHeight })
-      : fitDockHeight({ laneCount: lanes.length, shellHeight });
+      : fitDockHeight({
+          laneCount: lanes.length,
+          shellHeight,
+          extraHeight: thumbnails ? focusedLanes.length * THUMBNAIL_LANE_EXTRA : 0,
+        });
 
   /**
    * Drag the handle above the timeline to resize the dock.
@@ -1339,13 +1798,14 @@ export function App({ project }: { project: Project }) {
       >
         <ClipErrorBoundary
           name="Preview"
-          resetKey={`${project.revision}:${frame}`}
+          resetKey={`${project.revision}:${codeVersion}:${frame}`}
         >
         <StoryboardProvider
           frame={frame}
           config={config}
           playing={playing}
-          muted={isEmbed ? true : muted}
+          // Sound only makes sense at normal speed.
+          muted={isEmbed ? true : muted || (playing && rate !== 1)}
         >
           {isolatedComponent && Isolated ? (
             <Sequence
@@ -1420,6 +1880,9 @@ export function App({ project }: { project: Project }) {
   }
 
   const addFormat = async (next: Format) => {
+    if (agentBusyRef.current) {
+      throw new Error("Editing is paused while the file is changing.");
+    }
     const response = await fetch("/__storyboard/add-format", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1438,6 +1901,9 @@ export function App({ project }: { project: Project }) {
    * Remove a format from the open video.json. The studio reloads the file after a successful write.
    */
   const removeFormat = async ({ id }: { id: string }) => {
+    if (agentBusyRef.current) {
+      throw new Error("Editing is paused while the file is changing.");
+    }
     const response = await fetch("/__storyboard/remove-format", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1476,29 +1942,156 @@ export function App({ project }: { project: Project }) {
           <strong className="sb-wordmark">First Take</strong>
           <ProjectSwitcher title={workingManifest.title} />
         </div>
-        <FormatSwitcher
-          formats={manifest.formats}
-          formatId={format.id}
-          onFormatChange={setFormatId}
-          onFormatAdd={addFormat}
-          onFormatRemove={removeFormat}
-        />
+        <div className="sb-header-actions">
+          <div className="sb-notes-anchor">
+            <button
+              type="button"
+              className="sb-format-trigger sb-icon-trigger"
+              data-notes-trigger
+              aria-label="Review notes"
+              title="Review notes"
+              aria-expanded={notesOpen}
+              onClick={() => setNotesOpen((open) => !open)}
+            >
+              <StickyNote size={16} aria-hidden />
+              {reviewNotes.notes.some((n) => n.status === "open") ? (
+                <span className="sb-count">
+                  {reviewNotes.notes.filter((n) => n.status === "open").length}
+                </span>
+              ) : null}
+            </button>
+            {notesOpen ? (
+              <NotesPanel
+                notes={reviewNotes.notes}
+                fps={manifest.fps}
+                clipTitle={(id) => clipIndex.get(id)?.title}
+                selectedTitle={
+                  selectedSceneId ? (clipIndex.get(selectedSceneId)?.title ?? null) : null
+                }
+                frameLabel={agentContext().playhead.time}
+                onAdd={(text) =>
+                  void reviewNotes.add({
+                    text,
+                    clipId: selectedSceneId ?? undefined,
+                    frame: agentContext().playhead.frame,
+                  })
+                }
+                onStatus={(args) => void reviewNotes.setStatus(args)}
+                onRemove={(id) => void reviewNotes.remove({ id })}
+                onGoTo={(note) => {
+                  const entry = note.clipId ? clipIndex.get(note.clipId) : undefined;
+                  if (entry) {
+                    setFocusStack(entry.parentIds);
+                    setSelection([entry.id]);
+                  }
+                  const target = note.frame ?? entry?.startFrame;
+                  if (target != null) {
+                    const scene = entry?.parentIds.length
+                      ? clipIndex.get(entry.parentIds[entry.parentIds.length - 1]!)
+                      : undefined;
+                    seek(target - (scene?.startFrame ?? 0));
+                  }
+                }}
+                onCopy={() =>
+                  void copyText({
+                    key: "notes",
+                    text: formatNotesForAgent({
+                      notes: reviewNotes.notes,
+                      manifest: mergedWorking,
+                      file: project.manifestPath.split("/").pop() ?? "video.json",
+                    }),
+                  })
+                }
+                onClose={() => setNotesOpen(false)}
+              />
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="sb-format-trigger sb-icon-trigger"
+            aria-label="Copy for agent"
+            title={
+              headerCopied === "context"
+                ? "Copied"
+                : "Copy the selected clip, playhead and props for your coding agent"
+            }
+            onClick={() =>
+              void copyText({
+                key: "context",
+                text: formatForAgent({ context: agentContext() }),
+              })
+            }
+          >
+            {headerCopied === "context" ? (
+              <Check size={16} aria-hidden />
+            ) : (
+              <ClipboardCopy size={16} aria-hidden />
+            )}
+          </button>
+          <FormatSwitcher
+            formats={manifest.formats}
+            formatId={format.id}
+            onFormatChange={setFormatId}
+            onFormatAdd={addFormat}
+            onFormatRemove={removeFormat}
+          />
+        </div>
       </header>
 
       <StudioNotices
+        file={project.manifestPath.split("/").pop() ?? "video.json"}
         errors={project.errors}
+        problems={componentProblems}
         connected={connected}
         conflict={conflict}
-        onLoadDisk={loadDiskVersion}
-        onKeepMine={() => void persistStudio({ overwrite: true })}
+        agent={{
+          busy: agentBusy,
+          summary: agentChange
+            ? describeChange({
+                summary: agentChange.summary,
+                codeClips: agentChange.codeClips,
+              })
+            : null,
+          canRevert: Boolean(agentChange?.before),
+        }}
+        onLoadDisk={() => {
+          loadDiskVersion();
+          resumeEditing();
+        }}
+        onKeepMine={() => {
+          resumeEditing();
+          void persistStudio({ overwrite: true });
+        }}
+        onResume={resumeEditing}
+        onRevert={revertOutsideChange}
+        onDismissChange={() => setAgentChange(null)}
       />
 
       {/* Composition preview */}
       {stage}
 
       {/* Right: selection-driven details panel */}
-      <div className="sb-sidebar-host">
+      <div
+        className={`sb-sidebar-host${agentBusy ? " is-paused" : ""}`}
+        // Nothing in the panel can be used while edits are paused.
+        inert={agentBusy || undefined}
+      >
+        {selection.length > 1 ? (
+          <MultiSelectionPanel
+            count={selection.length}
+            saveError={saveError}
+            onLoop={() => loopClips({ sceneIds: selection })}
+            onDuplicate={() => applyDuplicateScenes({ sceneIds: selection })}
+            onDelete={() =>
+              applyDeleteScenes({ sceneIds: selection, ripple: false })
+            }
+            onRippleDelete={() =>
+              applyDeleteScenes({ sceneIds: selection, ripple: true })
+            }
+          />
+        ) : (
         <DetailsSidebar
+          ripple={rippleEnabled}
           manifest={focusedManifest}
           compositionDuration={compositionDuration}
           fullLanes={focusedLanes}
@@ -1580,6 +2173,7 @@ export function App({ project }: { project: Project }) {
           onTrackMoveUp={(trackId) => shiftTrack({ trackId, by: -1 })}
           onTrackMoveDown={(trackId) => shiftTrack({ trackId, by: 1 })}
         />
+        )}
 
         {/* Sidebar resize handle */}
         <div
@@ -1637,6 +2231,24 @@ export function App({ project }: { project: Project }) {
           loop={loop}
           onLoopChange={setLoop}
           componentSources={componentSources}
+          thumbnails={thumbnails}
+          onThumbnailsChange={(enabled) => {
+            setThumbnails(enabled);
+            persistThumbnailsEnabled({ enabled });
+          }}
+          thumbnailWidth={thumbnailWidth({ format })}
+          renderThumbnail={(clipId) => {
+            const clip = findClipById({ manifest: mergedWorking, clipId });
+            return clip ? (
+              <ClipThumbnail
+                clip={clip}
+                manifest={mergedWorking}
+                format={format}
+                components={components}
+                ancestors={focusAncestors}
+              />
+            ) : null;
+          }}
           renderHoverPreview={({ clipId, frame: clipFrame, x, y }) => {
             const clip = findClipById({ manifest: mergedWorking, clipId });
             return clip ? (
@@ -1652,13 +2264,32 @@ export function App({ project }: { project: Project }) {
               />
             ) : null;
           }}
-          onPlayingChange={setPlaying}
+          onPlayingChange={changePlaying}
           onMutedChange={setMuted}
+          rate={rate}
+          range={range}
+          onClearRange={() => setRange(null)}
+          rippleEnabled={rippleEnabled}
+          onRippleEnabledChange={handleRippleEnabledChange}
+          onShowShortcuts={() => setHelpOpen(true)}
+          contentLength={(sceneId) => {
+            const clip = findClipById({ manifest: focusedManifest, clipId: sceneId });
+            return clip && isSceneClip(clip)
+              ? sceneIntrinsicDurationInFrames({ scene: clip })
+              : undefined;
+          }}
+          onAddClip={() => {
+            setPlaying(false);
+            setAddingClip(true);
+          }}
           snapEnabled={snapEnabled}
           onSnapEnabledChange={handleSnapEnabledChange}
           onFrameChange={setFrame}
           lanes={lanes}
-          selectedSceneId={selectedSceneId}
+          selectedIds={selection}
+          onToggleScene={(sceneId) => toggleSelected({ sceneId })}
+          onMoveGroup={applyMoveGroup}
+          onLoopClips={(sceneIds) => loopClips({ sceneIds })}
           selectedTrackId={selectedTrackId}
           onSelectScene={(sceneId) => selectScene({ sceneId })}
           onSelectTrack={(trackId) => selectTrack({ trackId })}
@@ -1672,11 +2303,13 @@ export function App({ project }: { project: Project }) {
           })}
           projectKey={workingManifest.slug}
           onBack={goBack}
-          editable={!isolatedSceneId}
+          editable={!isolatedSceneId && !agentBusy}
+          highlightIds={highlightIds}
+          soundIds={soundIds}
           onMoveScene={applyMoveScene}
           onTrimScene={applyTrimScene}
-          onDuplicateScene={applyDuplicateScene}
-          onDeleteScene={applyDeleteScene}
+          onDuplicateScenes={applyDuplicateScenes}
+          onDeleteScenes={applyDeleteScenes}
           dropTargetTrackId={dropTargetTrackId}
           onDropTargetTrackChange={setDropTargetTrackId}
           onAddTrack={() => {
@@ -1690,8 +2323,8 @@ export function App({ project }: { project: Project }) {
                 reorderTracks({ manifest: focused, trackIds }),
             });
           }}
-          canUndo={canUndo}
-          canRedo={canRedo}
+          canUndo={canUndo && !agentBusy}
+          canRedo={canRedo && !agentBusy}
           undoHint={undoHint}
           redoHint={redoHint}
           onUndo={undoStudio}
@@ -1699,6 +2332,38 @@ export function App({ project }: { project: Project }) {
           sceneAudio={sceneAudio}
         />
       </div>
+      {helpOpen ? <ShortcutsDialog onClose={() => setHelpOpen(false)} /> : null}
+      {addingClip ? (
+        <AddClipDialog
+          manifest={workingManifest}
+          focused={focusedManifest}
+          tracks={screenOrder({
+            fileIds: focusedLanes.map((lane) => lane.trackId),
+            soundIds,
+          }).map((id) => ({
+            id,
+            title: focusedLanes.find((lane) => lane.trackId === id)!.title,
+          }))}
+          defaultTrackId={defaultAddTrackId()}
+          playhead={frame}
+          savesAutomatically={autoSaveEnabled}
+          renderPicture={(clip) =>
+            isComponentClip(clip) && components[clip.component] ? (
+              <ClipPicture
+                clip={clip}
+                frame={Math.floor(clip.durationInFrames / 2)}
+                scale={Math.min(218 / format.width, 140 / format.height)}
+                manifest={mergedWorking}
+                format={format}
+                components={components}
+                ancestors={focusAncestors}
+              />
+            ) : null
+          }
+          onAdd={addClip}
+          onClose={() => setAddingClip(false)}
+        />
+      ) : null}
     </div>
   );
 }

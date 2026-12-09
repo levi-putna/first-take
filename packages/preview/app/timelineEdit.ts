@@ -137,21 +137,73 @@ export function withFocusedTracks({
   manifest,
   focusStack = [],
   edit,
+  ripple = false,
 }: {
   manifest: VideoManifest;
   focusStack?: string[];
   edit: (focused: VideoManifest) => VideoManifest;
+  /** Let later clips move up when an open scene gets shorter. */
+  ripple?: boolean;
 }): VideoManifest {
   const focused: VideoManifest = {
     ...manifest,
     tracks: tracksAtFocus({ manifest, focusStack }),
   };
   const next = edit(focused);
-  return replaceTracksAtFocus({
+  let result = replaceTracksAtFocus({
     manifest,
     focusStack,
     tracks: next.tracks,
   });
+  // A scene cannot run longer than what is inside it, or video.json is invalid.
+  for (let depth = focusStack.length; depth > 0; depth -= 1) {
+    result = fitSceneDuration({
+      manifest: result,
+      focusStack: focusStack.slice(0, depth),
+      ripple,
+    });
+  }
+  return result;
+}
+
+/**
+ * Shorten the scene at the end of a focus path to its contents if needed.
+ */
+function fitSceneDuration({
+  manifest,
+  focusStack,
+  ripple,
+}: {
+  manifest: VideoManifest;
+  focusStack: string[];
+  ripple: boolean;
+}): VideoManifest {
+  const parentStack = focusStack.slice(0, -1);
+  const sceneId = focusStack[focusStack.length - 1];
+  const tracks = tracksAtFocus({ manifest, focusStack: parentStack }).map(
+    (track) => {
+      const index = track.clips.findIndex((clip) => clip.id === sceneId);
+      const scene = track.clips[index];
+      if (!scene || !isSceneClip(scene)) return track;
+      const intrinsic = sceneIntrinsicDurationInFrames({ scene });
+      const removed = scene.durationInFrames - Math.max(1, intrinsic);
+      if (removed <= 0) return track;
+      const clips = track.clips.map((clip, position) => {
+        if (position === index) {
+          return { ...clip, durationInFrames: scene.durationInFrames - removed };
+        }
+        if (position === index + 1 && !ripple) {
+          return {
+            ...clip,
+            gapBeforeFrames: (clip.gapBeforeFrames ?? 0) + removed,
+          };
+        }
+        return clip;
+      });
+      return { ...track, clips };
+    },
+  );
+  return replaceTracksAtFocus({ manifest, focusStack: parentStack, tracks });
 }
 
 /**
@@ -591,10 +643,13 @@ export function trimSceneEnd({
   manifest,
   sceneId,
   durationInFrames,
+  ripple = false,
 }: {
   manifest: VideoManifest;
   sceneId: string;
   durationInFrames: number;
+  /** Push or pull later clips on the track instead of stopping at them. */
+  ripple?: boolean;
 }): VideoManifest {
   const location = findSceneLocation({ manifest, sceneId });
   if (!location) {
@@ -614,7 +669,7 @@ export function trimSceneEnd({
   const next = sorted[index + 1];
   let maxDuration = requestedDuration;
 
-  if (next) {
+  if (next && !ripple) {
     maxDuration = Math.min(maxDuration, next.from - clip.from);
   }
   if (isSceneClip(location.scene)) {
@@ -630,13 +685,16 @@ export function trimSceneEnd({
     scene.id === sceneId ? { ...scene, durationInFrames: duration } : scene,
   );
 
-  const rebuiltTrack = rebuildTrack({
-    track: { ...track, clips: updatedClips },
-    targets: clips.map((placement) => ({
-      sceneId: placement.sceneId,
-      from: placement.from,
-    })),
-  });
+  // Gaps are relative, so leaving them alone is what moves later clips.
+  const rebuiltTrack = ripple
+    ? { ...track, clips: updatedClips }
+    : rebuildTrack({
+        track: { ...track, clips: updatedClips },
+        targets: clips.map((placement) => ({
+          sceneId: placement.sceneId,
+          from: placement.from,
+        })),
+      });
 
   const tracks = manifest.tracks.map((entry, trackIndex) =>
     trackIndex === location.trackIndex ? rebuiltTrack : entry,
@@ -724,8 +782,49 @@ export function cloneClipWithNewIds({
 }
 
 /**
- * Remove a clip from its track without rippling later start frames.
- * Refuses when this is the last clip on the focused timeline.
+ * Remove clips. Later clips stay where they are, or with `ripple` move up by
+ * the length removed. Refuses to empty the focused timeline.
+ */
+export function removeClips({
+  manifest,
+  sceneIds,
+  ripple = false,
+}: {
+  manifest: VideoManifest;
+  sceneIds: string[];
+  ripple?: boolean;
+}): VideoManifest {
+  const ids = new Set(sceneIds);
+  for (const sceneId of ids) {
+    if (!findSceneLocation({ manifest, sceneId })) {
+      throw new Error(`Unknown scene "${sceneId}"`);
+    }
+  }
+  if (listClips(manifest).length <= ids.size) {
+    throw new Error("Cannot delete the last clip");
+  }
+
+  const tracks = manifest.tracks.map((track) => {
+    if (!track.clips.some((clip) => ids.has(clip.id))) return track;
+    let carried = 0;
+    const clips: Clip[] = [];
+    for (const clip of track.clips) {
+      const gap = clip.gapBeforeFrames ?? 0;
+      if (ids.has(clip.id)) {
+        carried += ripple ? gap : gap + clip.durationInFrames;
+        continue;
+      }
+      clips.push({ ...clip, gapBeforeFrames: gap + carried });
+      carried = 0;
+    }
+    return { ...track, clips };
+  });
+
+  return { ...manifest, tracks };
+}
+
+/**
+ * Remove one clip without rippling later start frames.
  */
 export function deleteScene({
   manifest,
@@ -734,34 +833,124 @@ export function deleteScene({
   manifest: VideoManifest;
   sceneId: string;
 }): VideoManifest {
-  const location = findSceneLocation({ manifest, sceneId });
-  if (!location) {
-    throw new Error(`Unknown scene "${sceneId}"`);
-  }
+  return removeClips({ manifest, sceneIds: [sceneId] });
+}
 
-  if (listClips(manifest).length <= 1) {
-    throw new Error("Cannot delete the last clip");
+/**
+ * The shift closest to `delta` that moves a group of clips together without
+ * overlapping the clips left behind or starting before frame zero.
+ */
+export function groupMoveDelta({
+  lanes,
+  sceneIds,
+  delta,
+}: {
+  lanes: SnapClip[][];
+  sceneIds: Iterable<string>;
+  delta: number;
+}): number {
+  const ids = new Set(sceneIds);
+  let earliest = Number.POSITIVE_INFINITY;
+  /** Shifts strictly inside one of these ranges would overlap something. */
+  const blocked: [number, number][] = [];
+  for (const lane of lanes) {
+    const still = lane.filter((clip) => !ids.has(clip.sceneId));
+    for (const clip of lane) {
+      if (!ids.has(clip.sceneId)) continue;
+      earliest = Math.min(earliest, clip.from);
+      for (const other of still) {
+        blocked.push([
+          other.from - (clip.from + clip.durationInFrames),
+          other.from + other.durationInFrames - clip.from,
+        ]);
+      }
+    }
   }
+  if (!Number.isFinite(earliest)) return 0;
 
-  const remaining = trackPlacements({ track: location.track }).filter(
-    (clip) => clip.sceneId !== sceneId,
+  const minimum = earliest === 0 ? 0 : -earliest;
+  const wanted = Math.max(minimum, Math.round(delta));
+  const free = (value: number) =>
+    value >= minimum &&
+    blocked.every(([low, high]) => value <= low || value >= high);
+  const candidates = [wanted, 0, ...blocked.flat()].filter(free);
+  return candidates.reduce((best, value) =>
+    Math.abs(value - wanted) < Math.abs(best - wanted) ? value : best,
   );
-  const rebuilt = rebuildTrack({
-    track: {
-      ...location.track,
-      clips: remaining.map((clip) => clip.scene),
-    },
-    targets: remaining.map((clip) => ({
-      sceneId: clip.sceneId,
-      from: clip.from,
-    })),
-  });
+}
 
+/**
+ * Move several clips by the same amount, each staying on its own track.
+ */
+export function moveClipsBy({
+  manifest,
+  sceneIds,
+  delta,
+}: {
+  manifest: VideoManifest;
+  sceneIds: string[];
+  delta: number;
+}): VideoManifest {
+  const ids = new Set(sceneIds);
+  const shift = groupMoveDelta({
+    lanes: manifest.tracks.map((track) => trackPlacements({ track })),
+    sceneIds: ids,
+    delta,
+  });
+  if (shift === 0) return manifest;
   return {
     ...manifest,
-    tracks: manifest.tracks.map((track, index) =>
-      index === location.trackIndex ? rebuilt : track,
-    ),
+    tracks: manifest.tracks.map((track) => {
+      if (!track.clips.some((clip) => ids.has(clip.id))) return track;
+      return rebuildTrack({
+        track,
+        targets: trackPlacements({ track }).map((clip) => ({
+          sceneId: clip.sceneId,
+          from: ids.has(clip.sceneId) ? clip.from + shift : clip.from,
+        })),
+      });
+    }),
+  };
+}
+
+/**
+ * Put a new clip on a track at, or as near as there is room to, a frame.
+ */
+export function insertClip({
+  manifest,
+  trackId,
+  clip,
+  startFrame,
+}: {
+  manifest: VideoManifest;
+  trackId: string;
+  clip: Clip;
+  startFrame: number;
+}): { manifest: VideoManifest; startFrame: number } {
+  const track = manifest.tracks.find((entry) => entry.id === trackId);
+  if (!track) throw new Error(`Unknown track "${trackId}"`);
+  const existing = trackPlacements({ track });
+  const from = nearestValidStart({
+    clips: existing,
+    sceneId: clip.id,
+    desiredFrom: startFrame,
+    durationInFrames: clip.durationInFrames,
+  });
+  const rebuilt = rebuildTrack({
+    track: { ...track, clips: [...track.clips, clip] },
+    targets: [
+      ...existing.map((entry) => ({ sceneId: entry.sceneId, from: entry.from })),
+      { sceneId: clip.id, from },
+    ],
+  });
+  return {
+    manifest: {
+      ...manifest,
+      tracks: manifest.tracks.map((entry) =>
+        entry.id === trackId ? rebuilt : entry,
+      ),
+    },
+    startFrame: from,
   };
 }
 

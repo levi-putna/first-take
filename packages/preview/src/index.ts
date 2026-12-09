@@ -147,6 +147,7 @@ export async function startPreview({
       previewApiPlugin({
         session: {
           getManifestPath: () => resolvedManifestPath,
+          getContextRoot: () => resolvedCwd,
           getAssetsRoot: () =>
             path.resolve(
               path.dirname(resolvedManifestPath),
@@ -231,7 +232,17 @@ export async function startPreview({
           .map((file) => file.absolute)
           .filter((file) => fs.existsSync(file)),
       ],
-      include: ["lucide-react"],
+      // Everything the studio loads is listed up front. A dependency found
+      // late makes Vite rebuild its cache and reload, which can leave two
+      // copies of React running ("Invalid hook call" on the first open).
+      include: [
+        "react",
+        "react-dom",
+        "react-dom/client",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "lucide-react",
+      ],
     },
   });
 

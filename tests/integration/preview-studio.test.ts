@@ -106,6 +106,11 @@ const until = (check: () => unknown) =>
 /**
  * Start `first-take preview` for a manifest and return its URL.
  */
+/** Editing pauses for a moment after the file changes from outside. */
+async function settled() {
+  await until(() => page.getByText("Editing is paused").count()).toBe(0);
+}
+
 async function startServer(file: string, port: number) {
   const child = spawn(
     "node",
@@ -238,12 +243,12 @@ describe("preview studio", () => {
 
   it("explains an invalid video.json and clears when fixed", async () => {
     replaceFile(manifestFile, "{ broken");
-    await until(() => page.locator(".sb-notice").innerText()).toContain(
+    await until(() => page.locator('.sb-notice[role="alert"]').innerText()).toContain(
       "video.json has errors",
     );
     expect(await stage().innerText()).toContain("first:hello");
     writeVideo(video({ slug: "first" }));
-    await until(() => page.locator(".sb-notice").count()).toBe(0);
+    await until(() => page.locator('.sb-notice[role="alert"]').count()).toBe(0);
   });
 
   it("saves a prop edit and shows the old value again after undo", async () => {
@@ -264,17 +269,19 @@ describe("preview studio", () => {
     const before = await timecode();
     writeVideo(video({ slug: "first", title: "outside" }));
     await until(() => page.title()).toBe("First Take — outside");
+    await settled();
     expect(await timecode()).toBe(before);
     expect(await propField().inputValue()).toBe("hello");
   });
 
   it("asks before overwriting outside changes, either way", async () => {
+    await settled();
     await page.getByRole("button", { name: "Auto" }).click();
     await clip("Card clip").click();
     await propField().fill("mine");
     await propField().press("Enter");
     writeVideo(video({ slug: "first", title: "theirs" }));
-    await until(() => page.locator(".sb-notice").innerText()).toContain(
+    await until(() => page.locator('.sb-notice[role="alert"]').innerText()).toContain(
       "changed on disk",
     );
     expect(readVideo().tracks[0].clips[0].props.text).toBe("hello");
@@ -283,7 +290,10 @@ describe("preview studio", () => {
     await until(() => readVideo().tracks[0].clips[0].props.text).toBe("mine");
     // Only props were edited here, so the outside title survives.
     expect(readVideo().title).toBe("theirs");
-    await until(() => page.locator(".sb-notice").count()).toBe(0);
+    await until(() => page.locator('.sb-notice[role="alert"]').count()).toBe(0);
+    // Taking the outside title in is itself an outside change; wait it out.
+    await until(() => page.title()).toBe("First Take — theirs");
+    await settled();
 
     await propField().fill("discard-me");
     await propField().press("Enter");
@@ -291,6 +301,7 @@ describe("preview studio", () => {
     await page.getByRole("button", { name: "Load file version" }).click();
     await until(() => propField().inputValue()).toBe("hello");
     await until(() => page.title()).toBe("First Take — theirs-again");
+    await settled();
   });
 
   it("shows unsaved scene props inside the scene", async () => {
@@ -309,6 +320,7 @@ describe("preview studio", () => {
   it("shows and edits the scene you have stepped into", async () => {
     writeVideo(video({ slug: "first", title: "scene-inspector" }));
     await until(() => page.title()).toBe("First Take — scene-inspector");
+    await settled();
     await page.keyboard.press("Escape");
     await clip("Nest").dblclick();
     await until(() => page.locator(".sb-details-kind").innerText()).toMatch(
@@ -365,6 +377,8 @@ export default function Sound() {
       readVideo().tracks.map((track: { id: string }) => track.id),
     ).toEqual(["front", "sound", "back"]);
     await until(labels).toEqual(["back", "front", "sound"]);
+    // Sound tracks can be moved by hand like any other.
+    expect(await page.getByRole("button", { name: "Reorder sound" }).count()).toBe(1);
   });
 
   it("previews a clip on hover, zooms and loops", async () => {
@@ -437,6 +451,301 @@ export default function Sound() {
     await until(() => page.locator("dialog").count()).toBe(0);
   });
 
+  it("tunes the timeline from the keyboard, several clips at a time", async () => {
+    const one = (id: string, gapBeforeFrames = 0) => ({
+      id,
+      title: id.toUpperCase(),
+      type: "component",
+      component: "Card.tsx",
+      durationInFrames: 60,
+      ...(gapBeforeFrames ? { gapBeforeFrames } : {}),
+    });
+    const three = {
+      ...video({ slug: "first", title: "tuning" }),
+      tracks: [{ id: "main", clips: [one("aa"), one("bb"), one("cc")] }],
+    };
+    writeVideo(three);
+    await until(() => page.title()).toBe("First Take — tuning");
+    await settled();
+    const ids = () =>
+      readVideo().tracks[0].clips.map((c: { id: string }) => c.id);
+    const gaps = () =>
+      readVideo().tracks[0].clips.map(
+        (c: { gapBeforeFrames?: number }) => c.gapBeforeFrames ?? 0,
+      );
+    const frame = () =>
+      page.locator(".sb-transport-center .sb-mono").nth(1).innerText();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await until(frame).toBe("f11");
+    await page.keyboard.press("ArrowDown");
+    await until(frame).toBe("f60");
+
+    // Delete leaves a gap; Shift+Delete closes it.
+    await clip("BB").click();
+    await page.keyboard.press("Delete");
+    await until(ids).toEqual(["aa", "cc"]);
+    await until(gaps).toEqual([0, 60]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(ids).toEqual(["aa", "bb", "cc"]);
+    await clip("BB").click();
+    await page.keyboard.press("Shift+Delete");
+    await until(ids).toEqual(["aa", "cc"]);
+    await until(gaps).toEqual([0, 0]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(ids).toEqual(["aa", "bb", "cc"]);
+
+    // Drag two selected clips together.
+    await page.keyboard.press("Shift+Z");
+    await until(async () => {
+      const last = await clip("CC").boundingBox();
+      return last!.x + last!.width;
+    }).toBeLessThanOrEqual(1440);
+    await clip("BB").click();
+    await clip("CC").click({ modifiers: ["Shift"] });
+    await page.getByText("2 clips selected").waitFor();
+    const box = (await clip("BB").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width, box.y + box.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    await until(() => gaps()[1]).toBeGreaterThan(0);
+    expect(gaps()[2]).toBe(0);
+
+    // X loops the selection; Alt+X clears it.
+    await page.keyboard.press("x");
+    await page.getByRole("button", { name: "Clear loop range" }).waitFor();
+    await page.keyboard.press("Alt+x");
+    await until(() =>
+      page.getByRole("button", { name: "Clear loop range" }).count(),
+    ).toBe(0);
+
+    // L plays forward, J backwards, K stops.
+    const number = async () => Number((await frame()).slice(1));
+    await page.keyboard.press("Home");
+    await page.keyboard.press("l");
+    await until(number).toBeGreaterThan(15);
+    await page.keyboard.press("k");
+    const stopped = await number();
+    await page.keyboard.press("j");
+    await until(number).toBeLessThan(stopped);
+    await page.keyboard.press("k");
+
+    // With ripple on, stretching a clip pushes the ones after it along.
+    writeVideo({ ...three, title: "ripple" });
+    await until(() => page.title()).toBe("First Take — ripple");
+    await settled();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("r");
+    const edge = (await clip("AA").boundingBox())!;
+    const y = edge.y + edge.height / 2;
+    await page.mouse.move(edge.x + edge.width - 4, y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + edge.width * 1.5, y, { steps: 8 });
+    await page.mouse.up();
+    await until(
+      () => readVideo().tracks[0].clips[0].durationInFrames,
+    ).toBeGreaterThan(60);
+    expect(gaps()).toEqual([0, 0, 0]);
+    await page.keyboard.press("r");
+
+    await page.keyboard.press("?");
+    await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
+    await page.keyboard.press("Escape");
+    await until(() => page.locator("dialog").count()).toBe(0);
+  });
+
+  it("adds a clip from a component the video does not use yet", async () => {
+    fs.mkdirSync(path.join(root, "first/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "first/src/LowerThird.tsx"),
+      "export default function LowerThird() { return <div>lower-third-here</div>; }\n",
+    );
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("End");
+    await page.getByRole("button", { name: "Add clip" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add clip" });
+    await dialog.getByRole("option", { name: /Lower third/ }).click();
+    await dialog.getByRole("button", { name: "Add clip" }).click();
+    await until(() =>
+      readVideo().tracks[0].clips.at(-1).component,
+    ).toBe("src/LowerThird.tsx");
+    await stage().getByText("lower-third-here").waitFor();
+    writeVideo(video({ slug: "first", title: "tuning-done" }));
+    await until(() => page.title()).toBe("First Take — tuning-done");
+    await settled();
+  });
+
+  it("explains a drag while it happens", async () => {
+    const one = (id: string, gapBeforeFrames = 0) => ({
+      id,
+      title: id.toUpperCase(),
+      type: "component",
+      component: "Card.tsx",
+      durationInFrames: 60,
+      gapBeforeFrames,
+    });
+    writeVideo({
+      ...video({ slug: "first", title: "drag" }),
+      tracks: [{ id: "main", clips: [one("aa"), one("bb", 60)] }],
+    });
+    await until(() => page.title()).toBe("First Take — drag");
+    await settled();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Shift+Z");
+    // The playhead is a snap target too, so keep it out of the way.
+    await page.keyboard.press("Home");
+    const readout = page.locator(".sb-drag-readout");
+    const box = (await clip("AA").boundingBox())!;
+    const perFrame = box.width / 60;
+    const y = box.y + box.height / 2;
+
+    // Stretching into the next clip stops there and says why.
+    await page.mouse.move(box.x + box.width - 4, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + perFrame * 150, y, { steps: 8 });
+    await until(() => readout.innerText()).toContain("Stops at “BB”");
+    expect(await readout.innerText()).toContain("Length 00:04:00");
+    await page.mouse.up();
+    await until(
+      () => readVideo().tracks[0].clips[0].durationInFrames,
+    ).toBe(120);
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(
+      () => readVideo().tracks[0].clips[0].durationInFrames,
+    ).toBe(60);
+
+    // Moving close to BB snaps to it and draws the guide.
+    const start = box.x + box.width / 2;
+    await page.mouse.move(start, y);
+    await page.mouse.down();
+    await page.mouse.move(start + perFrame * 59, y, { steps: 8 });
+    await page.locator(".sb-snap-guide").waitFor();
+    // The drop spot is outlined even when nothing is in the way.
+    await page.locator(".sb-ghost").waitFor();
+    expect(await readout.innerText()).toContain("Starts 00:02:00");
+    // Further on it would overlap, so an outline shows where it will land.
+    await page.mouse.move(start + perFrame * 90, y, { steps: 4 });
+    await page.locator(".sb-ghost").waitFor();
+    expect(await readout.innerText()).toContain("Overlaps “BB”");
+    await page.mouse.up();
+    await until(() => readout.count()).toBe(0);
+    // Dropped where the outline was, and saved before the next outside edit.
+    await until(() => readVideo().tracks[0].clips[0].gapBeforeFrames).toBe(60);
+    writeVideo(video({ slug: "first", title: "drag-done" }));
+    await until(() => page.title()).toBe("First Take — drag-done");
+    await settled();
+  });
+
+  it("tells your agent where you are, and keeps review notes", async () => {
+    writeVideo(video({ slug: "first", title: "handoff" }));
+    await until(() => page.title()).toBe("First Take — handoff");
+    await settled();
+    await page.keyboard.press("Escape");
+    await clip("Card clip").click();
+
+    const contextFile = path.join(root, ".first-take/context.json");
+    const readContext = () => JSON.parse(fs.readFileSync(contextFile, "utf8"));
+    await until(() => readContext().selected?.[0]?.id).toBe("card");
+    expect(readContext()).toMatchObject({
+      editorOpen: true,
+      video: { file: "first/video.json" },
+      selected: [{ component: "Card.tsx", props: { text: "hello" } }],
+    });
+    expect(
+      fs.readFileSync(path.join(root, ".first-take/.gitignore"), "utf8"),
+    ).toBe("*\n");
+
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copyButton = page.getByRole("button", { name: "Copy for agent" });
+    await copyButton.click();
+    await until(() => copyButton.getAttribute("title")).toBe("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      "“Card clip” (id card), file Card.tsx",
+    );
+
+    const notesFile = path.join(root, "first/video.notes.json");
+    await page.getByRole("button", { name: "Review notes" }).click();
+    await page.getByPlaceholder("What should change?").fill("Make the card bigger");
+    await page.getByRole("button", { name: "Add note" }).click();
+    const readNotes = () => JSON.parse(fs.readFileSync(notesFile, "utf8")).notes;
+    await until(() => readNotes()[0]?.clipId).toBe("card");
+    expect(readNotes()[0]).toMatchObject({ text: "Make the card bigger", status: "open" });
+
+    // An agent can tick a note off in the file; the panel follows.
+    fs.writeFileSync(
+      notesFile,
+      JSON.stringify({ version: 1, notes: [{ ...readNotes()[0], status: "done" }] }),
+    );
+    await until(() => page.locator(".sb-notes-list li.is-done").count()).toBe(1);
+    await page.getByRole("button", { name: "Delete note" }).click();
+    await until(() => fs.existsSync(notesFile)).toBe(false);
+    await page.getByRole("button", { name: "Review notes" }).click();
+  });
+
+  it("pauses editing while the file changes, then offers to revert", async () => {
+    writeVideo(video({ slug: "first", title: "pause" }));
+    await until(() => page.title()).toBe("First Take — pause");
+    await settled();
+    await page.keyboard.press("Escape");
+    await clip("Card clip").click();
+
+    const changed = video({ slug: "first", title: "pause" });
+    (changed.tracks[0].clips[0].props as { text: string }).text = "agent-edit";
+    writeVideo(changed);
+    await page.getByText("Editing is paused").waitFor();
+    // Edits are refused while paused.
+    await page.keyboard.press("Delete");
+    expect(await page.locator(".sb-clip", { hasText: "Card clip" }).count()).toBe(1);
+
+    await page.getByRole("button", { name: "Resume editing" }).click();
+    await page.getByText("Updated outside the editor: 1 clip changed.").waitFor();
+    expect(await page.locator(".sb-clip-wrap.is-changed").count()).toBeGreaterThan(0);
+    await until(() => propField().inputValue()).toBe("agent-edit");
+
+    await page.getByRole("button", { name: "Revert these changes" }).click();
+    await until(() => propField().inputValue()).toBe("hello");
+    // Undo the revert, so nothing unsaved is left to clash with the next test.
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(() => propField().inputValue()).toBe("agent-edit");
+    writeVideo(video({ slug: "first", title: "pause-done" }));
+    await until(() => page.title()).toBe("First Take — pause-done");
+    await settled();
+  });
+
+  it("explains a component that cannot draw, with a copy button", async () => {
+    fs.writeFileSync(
+      path.join(root, "first/Broken.tsx"),
+      `export default function Broken(): never { throw new Error("boom"); }\n`,
+    );
+    const next = video({ slug: "first", title: "broken" });
+    next.tracks[0].clips[0].component = "Broken.tsx";
+    writeVideo(next);
+    await until(() => page.title()).toBe("First Take — broken");
+    await page.locator(".sb-notice", { hasText: "Broken.tsx" }).waitFor();
+    expect(await page.locator(".sb-notice", { hasText: "boom" }).count()).toBe(1);
+    await page.locator(".sb-notice", { hasText: "Broken.tsx" })
+      .getByRole("button", { name: "Copy for agent" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("boom");
+    writeVideo(video({ slug: "first", title: "fixed" }));
+    await until(() => page.title()).toBe("First Take — fixed");
+    await settled();
+  });
+
+  it("shows a still on picture clips, which can be turned off", async () => {
+    const stills = page.locator(".sb-clip-thumb");
+    await until(() => stills.first().innerText()).toContain("first:");
+    const toggle = page.getByRole("button", { name: "Clip thumbnails" });
+    await toggle.click();
+    await until(() => stills.count()).toBe(0);
+    await toggle.click();
+    await until(() => stills.count()).toBeGreaterThan(0);
+  });
+
   it("keeps two servers separate", async () => {
     const other = await startServer(path.join(root, "second/video.json"), 4412);
     const second = await browser.newPage();
@@ -460,7 +769,7 @@ export default function Sound() {
 
   it("says when the server has stopped", async () => {
     server.kill();
-    await until(() => page.locator(".sb-notice").innerText()).toContain(
+    await until(() => page.locator('.sb-notice[role="alert"]').innerText()).toContain(
       "server has stopped",
     );
   });

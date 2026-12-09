@@ -16,6 +16,16 @@ describe("clipKind", () => {
     );
     expect(clipKind({ type, hasAudio: true })).toBe("audio");
     expect(clipKind({ type: "scene", hasAudio: true })).toBe("scene");
+    expect(
+      clipKind({ type, source: "<Audio src={a} />", hasAudio: true }),
+    ).toBe("audio");
+    expect(
+      clipKind({
+        type,
+        source: '<AbsoluteFill><h1 style={{ fontSize: 80 }}>Hi</h1><Audio src={a} /></AbsoluteFill>',
+        hasAudio: true,
+      }),
+    ).toBe("component");
   });
 });
 

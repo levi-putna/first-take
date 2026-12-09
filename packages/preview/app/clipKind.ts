@@ -1,4 +1,5 @@
 import type { Clip, VideoManifest } from "@levi-putna/storyboard-schema";
+import { isSoundOnlySource } from "./trackOrder";
 
 /** What a timeline clip mostly shows, used for its icon and colour. */
 export type ClipKind = "scene" | "video" | "audio" | "image" | "component";
@@ -25,7 +26,8 @@ export function clipKind({
 }): ClipKind {
   if (type === "scene") return "scene";
   if (/<(Video|OffthreadVideo|video)[\s/>]/.test(source)) return "video";
-  if (hasAudio) return "audio";
+  // A component with sound and a picture is still a picture clip.
+  if (hasAudio && (!source || isSoundOnlySource({ source }))) return "audio";
   if (/<(Img|img)[\s/>]/.test(source)) return "image";
   return "component";
 }

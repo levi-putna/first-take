@@ -1,25 +1,30 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Trash2 } from "lucide-react";
+import { Copy, Repeat, Trash2 } from "lucide-react";
 
 const MENU_MARGIN = 8;
 
 /**
- * Right-click menu for a timeline clip: duplicate or delete.
+ * Right-click menu for the clicked clip or selection.
  */
 export function ClipContextMenu({
   x,
   y,
   canDelete,
+  count,
   onDuplicate,
+  onLoop,
   onDelete,
   onClose,
 }: {
   x: number;
   y: number;
   canDelete: boolean;
+  /** Number of clips the actions apply to. */
+  count: number;
   onDuplicate: () => void;
-  onDelete: () => void;
+  onLoop: () => void;
+  onDelete: (args: { ripple: boolean }) => void;
   onClose: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -105,7 +110,16 @@ export function ClipContextMenu({
         onClick={onDuplicate}
       >
         <Copy size={16} aria-hidden />
-        Duplicate
+        {count > 1 ? `Duplicate ${count} clips` : "Duplicate"}
+      </button>
+      <button
+        type="button"
+        className="sb-menu-item"
+        role="menuitem"
+        onClick={onLoop}
+      >
+        <Repeat size={16} aria-hidden />
+        {count > 1 ? "Loop these clips" : "Loop this clip"}
       </button>
       <div className="sb-menu-sep" />
       {/* Delete is disabled when this is the last clip on the timeline */}
@@ -115,10 +129,21 @@ export function ClipContextMenu({
         role="menuitem"
         disabled={!canDelete}
         title={canDelete ? "Delete clip" : "Cannot delete the last clip"}
-        onClick={onDelete}
+        onClick={() => onDelete({ ripple: false })}
       >
         <Trash2 size={16} aria-hidden />
         Delete
+      </button>
+      <button
+        type="button"
+        className="sb-menu-item is-danger"
+        role="menuitem"
+        disabled={!canDelete}
+        title="Delete and move later clips up"
+        onClick={() => onDelete({ ripple: true })}
+      >
+        <Trash2 size={16} aria-hidden />
+        Ripple delete
       </button>
     </div>,
     document.body,

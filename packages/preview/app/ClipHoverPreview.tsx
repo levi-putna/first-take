@@ -52,36 +52,15 @@ export function ClipHoverPreview({
       style={{ left, bottom: window.innerHeight - y + 8, width }}
       aria-hidden
     >
-      <div style={{ height: format.height * scale, overflow: "hidden" }}>
-        <div
-          style={{
-            position: "relative",
-            width: format.width,
-            height: format.height,
-            transform: `scale(${scale})`,
-            transformOrigin: "top left",
-          }}
-        >
-          <ClipErrorBoundary name="Preview" resetKey={`${clip.id}:${frame}`}>
-            <StoryboardProvider
-              frame={frame}
-              config={{
-                id: `hover-${clip.id}`,
-                fps: manifest.fps,
-                width: format.width,
-                height: format.height,
-                durationInFrames: clip.durationInFrames,
-              }}
-            >
-              <CompositionFromManifest
-                manifest={singleClipManifest({ manifest, clip })}
-                components={components}
-                ancestors={ancestors}
-              />
-            </StoryboardProvider>
-          </ClipErrorBoundary>
-        </div>
-      </div>
+      <ClipPicture
+        clip={clip}
+        frame={frame}
+        scale={scale}
+        manifest={manifest}
+        format={format}
+        components={components}
+        ancestors={ancestors}
+      />
       <div className="sb-hover-preview-caption">
         <span>{clip.title}</span>
         <span className="sb-mono">
@@ -90,5 +69,72 @@ export function ClipHoverPreview({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * One clip drawn on its own at a frame, scaled down.
+ */
+export function ClipPicture({
+  clip,
+  frame,
+  scale,
+  manifest,
+  format,
+  components,
+  ancestors,
+}: {
+  clip: Clip;
+  frame: number;
+  scale: number;
+  manifest: VideoManifest;
+  format: Format;
+  components: Record<string, ComponentType<Record<string, unknown>>>;
+  ancestors: SceneClip[];
+}) {
+  return (
+    <div
+      style={{
+        width: format.width * scale,
+        height: format.height * scale,
+        overflow: "hidden",
+      }}
+      aria-hidden
+    >
+      <div
+        style={{
+          position: "relative",
+          width: format.width,
+          height: format.height,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        <ClipErrorBoundary
+          name="Preview"
+          quiet
+          // A fixed clip must draw again, not stay on its old error.
+          resetKey={`${frame}:${JSON.stringify(clip)}:${Object.keys(components).join(",")}`}
+        >
+          <StoryboardProvider
+            frame={frame}
+            muted
+            config={{
+              id: `hover-${clip.id}`,
+              fps: manifest.fps,
+              width: format.width,
+              height: format.height,
+              durationInFrames: clip.durationInFrames,
+            }}
+          >
+            <CompositionFromManifest
+              manifest={singleClipManifest({ manifest, clip })}
+              components={components}
+              ancestors={ancestors}
+            />
+          </StoryboardProvider>
+        </ClipErrorBoundary>
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,10 @@
 import { Component, type ComponentType, type ReactNode } from "react";
 import { useCurrentFrame } from "@levi-putna/storyboard-core";
+import {
+  clearRenderError,
+  newRenderErrorId,
+  reportRenderError,
+} from "./renderErrors";
 
 type Components = Record<string, ComponentType<Record<string, unknown>>>;
 
@@ -20,19 +25,45 @@ function ClipError({ name, message }: { name: string; message: string }) {
  * `resetKey` changes, so scrubbing or editing props can recover it.
  */
 export class ClipErrorBoundary extends Component<
-  { name: string; resetKey: string; children: ReactNode },
+  {
+    name: string;
+    resetKey: string;
+    /** Small previews keep their error to themselves. */
+    quiet?: boolean;
+    children: ReactNode;
+  },
   { error: string | null }
 > {
   state: { error: string | null } = { error: null };
+  private readonly errorId = newRenderErrorId();
 
   static getDerivedStateFromError(error: unknown) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
 
-  componentDidUpdate(previous: { resetKey: string }) {
+  componentDidCatch(error: unknown) {
+    if (this.props.quiet) return;
+    reportRenderError({
+      id: this.errorId,
+      name: this.props.name,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  componentDidUpdate(
+    previous: { resetKey: string },
+    previousState: { error: string | null },
+  ) {
     if (this.state.error && previous.resetKey !== this.props.resetKey) {
       this.setState({ error: null });
     }
+    if (previousState.error && !this.state.error) {
+      clearRenderError({ id: this.errorId });
+    }
+  }
+
+  componentWillUnmount() {
+    clearRenderError({ id: this.errorId });
   }
 
   render() {

@@ -13,6 +13,24 @@ uses [Semantic Versioning](https://semver.org/).
 - Clips show their kind (scene, component, video, image, sound) by icon and colour.
 - Named aspect ratios (Landscape, Mobile, Portrait, Square and more) with the
   platforms that use them; new presets for 3:4, 2:3 and 1.91:1.
+- Dragging a clip shows its time and change, a snap guide, and why a move or
+  trim is limited. Snapping now works across tracks, on both ends and on trims.
+- Thumbnails on picture clips, with a button to turn them off. Clips with picture
+  and sound show the waveform over the picture, including sound inside scenes.
+- Working with an agent: the preview writes the selected clips and playhead to
+  `.first-take/context.json`; "Copy for agent" copies the same as text; errors
+  on screen have a copy button; review notes are saved beside the video as
+  `video.notes.json`.
+- When `video.json` changes from outside, editing pauses until it settles, the
+  changed clips are outlined, and "Revert these changes" restores the earlier
+  version. Reloaded component code is outlined too.
+- Sound tracks have a drag handle and the same height as other tracks. Tracks no
+  longer jump between groups while you drag clips about.
+- Keyboard shortcuts following common video editors, listed with `?`.
+- Select several clips to move, duplicate or delete them together.
+- Ripple editing and ripple delete.
+- Loop a marked range or the selected clips; J, K and L playback.
+- "Add clip" places a component from the project on a track.
 - "Add aspect ratio" dialog with shapes drawn to scale, guidance for each, a
   custom size and the command to export it.
 
@@ -31,6 +49,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Editing inside a nested scene no longer saves a `video.json` that fails to load
+  when the scene's contents become shorter than the scene.
 - Live reload no longer stops after an editor saves `video.json` by replacing it,
   and picks up components created after the manifest names them.
 - A save never silently overwrites newer changes on disk; you choose which to keep.

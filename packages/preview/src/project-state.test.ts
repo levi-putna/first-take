@@ -8,6 +8,7 @@ import {
   projectSignature,
   readRevision,
   writeFileAtomic,
+  listComponentFiles,
 } from "./project-state.js";
 import { saveFromStudio } from "./preview-api.js";
 import { isLocalHost, writeRefusal } from "./request-guard.js";
@@ -128,5 +129,31 @@ describe("request guard", () => {
     expect(
       writeRefusal({ headers: { host, "content-type": "text/plain" } }),
     ).not.toBeNull();
+  });
+});
+
+describe("listComponentFiles", () => {
+  it("offers components under src that the video does not use yet", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ft-components-"));
+    try {
+      fs.mkdirSync(path.join(dir, "src/scenes"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "src/scenes/New.tsx"),
+        "export default function New() { return null; }",
+      );
+      fs.writeFileSync(
+        path.join(dir, "src/scenes/helpers.tsx"),
+        "export const colour = 1;",
+      );
+      const state = {
+        manifestPath: path.join(dir, "video.json"),
+        manifest: { tracks: [] } as never,
+        revision: "x",
+        errors: [],
+      };
+      expect(listComponentFiles({ state })).toEqual(["src/scenes/New.tsx"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

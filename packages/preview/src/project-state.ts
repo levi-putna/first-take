@@ -166,3 +166,54 @@ export function readComponentSources({
   }
   return sources;
 }
+
+const COMPONENT_FILE = /\.(tsx|jsx)$/;
+const SKIPPED_FOLDERS = new Set(["node_modules", "dist", "out", "renders"]);
+const MAX_COMPONENT_FILES = 400;
+
+/**
+ * Component files the video can use: those it already names, plus any file with
+ * a default export under `src/` or beside a named one.
+ */
+export function listComponentFiles({
+  state,
+}: {
+  state: ProjectState;
+}): string[] {
+  const root = path.dirname(path.resolve(state.manifestPath));
+  const named = componentFiles({ state });
+  const found = new Set(
+    named.filter((f) => fs.existsSync(f.absolute)).map((f) => f.relative),
+  );
+  const known = new Set(named.map((file) => file.absolute));
+
+  /** Collect component files below a folder, a few levels deep. */
+  const visit = (folder: string, depth: number) => {
+    if (depth > 4 || !fs.existsSync(folder)) return;
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      if (found.size >= MAX_COMPONENT_FILES) return;
+      const absolute = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith(".") || SKIPPED_FOLDERS.has(entry.name)) {
+          continue;
+        }
+        visit(absolute, depth + 1);
+        continue;
+      }
+      if (!COMPONENT_FILE.test(entry.name) || /\.(test|spec)\./.test(entry.name)) {
+        continue;
+      }
+      if (known.has(absolute)) continue;
+      const source = fs.readFileSync(absolute, "utf8");
+      if (!/export\s+default\b|\bas\s+default\b/.test(source)) continue;
+      found.add(path.relative(root, absolute).split(path.sep).join("/"));
+    }
+  };
+
+  visit(path.join(root, "src"), 0);
+  for (const { absolute } of named) {
+    const folder = path.dirname(absolute);
+    if (folder !== root) visit(folder, 4);
+  }
+  return [...found].sort();
+}

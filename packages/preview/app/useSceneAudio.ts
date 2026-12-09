@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { indexClips } from "./agentContext";
 import {
   listComponentClips,
   type VideoManifest,
@@ -167,6 +168,27 @@ export function useSceneAudio({
           ...(fromRegistry[scene.id] ?? []),
         ],
       });
+    }
+    // A scene shows the sound of everything inside it, placed where it plays.
+    const placed = indexClips({ manifest });
+    const byId = new Map(placed.map((entry) => [entry.id, entry]));
+    for (const entry of placed) {
+      const inner = combined[entry.id];
+      if (!inner?.length) continue;
+      for (const parentId of entry.parentIds) {
+        const parent = byId.get(parentId);
+        if (!parent) continue;
+        const offset = entry.startFrame - parent.startFrame;
+        combined[parentId] = mergeSceneAudioClips({
+          clips: [
+            ...(combined[parentId] ?? []),
+            ...inner.map((clip) => ({
+              ...clip,
+              startFromFrame: (clip.startFromFrame ?? 0) + offset,
+            })),
+          ],
+        });
+      }
     }
     return combined;
   }, [fromDisk, fromRegistry, manifest]);

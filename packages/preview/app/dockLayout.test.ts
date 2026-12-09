@@ -153,6 +153,13 @@ describe("studio auto-save preference", () => {
 });
 
 describe("fitDockHeight", () => {
+  it("makes room for taller tracks", () => {
+    const base = { laneCount: 3, shellHeight: 1200 };
+    expect(
+      fitDockHeight({ ...base, extraHeight: 24 }) - fitDockHeight(base),
+    ).toBe(24);
+  });
+
   it("grows with the number of tracks", () => {
     const shellHeight = 1000;
     expect(

@@ -62,8 +62,9 @@ export function screenOrder({
 }
 
 /**
- * File order after the visible layers are rearranged on screen. Sound tracks
- * keep their place in the file, so moving a layer never rewrites them.
+ * File order after tracks are rearranged on screen. Layers swap places with
+ * layers and sound tracks with sound tracks; a track cannot cross from one
+ * group into the other, so every track keeps its kind of position.
  */
 export function fileOrder({
   fileIds,
@@ -75,6 +76,10 @@ export function fileOrder({
   soundIds: Set<string>;
 }): string[] {
   const layers = screenIds.filter((id) => !soundIds.has(id)).reverse();
-  let next = 0;
-  return fileIds.map((id) => (soundIds.has(id) ? id : layers[next++]));
+  const sounds = screenIds.filter((id) => soundIds.has(id));
+  let nextLayer = 0;
+  let nextSound = 0;
+  return fileIds.map((id) =>
+    soundIds.has(id) ? sounds[nextSound++] : layers[nextLayer++],
+  );
 }
