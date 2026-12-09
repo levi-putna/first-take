@@ -6,7 +6,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Preview studio: zoom, safe-area guides and full screen for the preview; loop
+  playback; timeline zoom buttons; a picture of any clip on hover.
+- Clips show their kind (scene, component, video, image, sound) by icon and colour.
+
 ### Changed
+
+- Timeline shows the front layer on top and sound-only tracks at the bottom
+  (`video.json` is unchanged), and opens tall enough to show your tracks.
+- Inspector shows the scene you are inside, wraps long text and spells out
+  setting names.
 
 - Preview studio receives outside edits without reloading the page, keeping the
   playhead and selection.

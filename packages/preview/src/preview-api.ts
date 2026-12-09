@@ -14,7 +14,12 @@ import {
 import { sameManifestPath, type PreviewProject } from "./discover-projects.js";
 import { listSceneAudioSources } from "./scene-audio.js";
 import { tryServeAsset } from "./serve-assets.js";
-import { readRevision, writeFileAtomic } from "./project-state.js";
+import {
+  loadProjectState,
+  readComponentSources,
+  readRevision,
+  writeFileAtomic,
+} from "./project-state.js";
 import { isLocalHost, writeRefusal } from "./request-guard.js";
 
 /**
@@ -767,6 +772,32 @@ export function previewApiPlugin({
             sendJson({ res, status: 403, body: { ok: false, errors: [refusal] } });
             return;
           }
+        }
+
+        if (
+          method === "GET" &&
+          pathname === "/__storyboard/component-sources"
+        ) {
+          const manifestPath = session.getManifestPath();
+          const result = validateVideoFile({
+            manifestPath,
+            checkAssets: false,
+          });
+          sendJson({
+            res,
+            status: result.ok ? 200 : 400,
+            body: result.ok
+              ? {
+                  sources: readComponentSources({
+                    state: loadProjectState({
+                      manifestPath,
+                      fallback: result.manifest,
+                    }),
+                  }),
+                }
+              : { ok: false, errors: result.errors },
+          });
+          return;
         }
 
         if (method === "GET" && pathname === "/__storyboard/scene-audio") {

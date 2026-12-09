@@ -26,6 +26,8 @@ beforeEach(() => {
 });
 import {
   clampLabelColumnWidth,
+  DOCK_LANE_HEIGHT,
+  fitDockHeight,
   LABEL_COLUMN_DEFAULT_WIDTH,
   LABEL_COLUMN_MAX_WIDTH,
   LABEL_COLUMN_MIN_WIDTH,
@@ -147,5 +149,19 @@ describe("studio auto-save preference", () => {
     expect(readStoredAutoSaveEnabled()).toBe(false);
     persistAutoSaveEnabled({ enabled: true });
     expect(readStoredAutoSaveEnabled()).toBe(true);
+  });
+});
+
+describe("fitDockHeight", () => {
+  it("grows with the number of tracks", () => {
+    const shellHeight = 1000;
+    expect(
+      fitDockHeight({ laneCount: 7, shellHeight }) -
+        fitDockHeight({ laneCount: 3, shellHeight }),
+    ).toBe(DOCK_LANE_HEIGHT * 4);
+  });
+
+  it("leaves room for the preview when there are many tracks", () => {
+    expect(fitDockHeight({ laneCount: 30, shellHeight: 800 })).toBe(440);
   });
 });

@@ -148,3 +148,21 @@ export const componentErrors = Object.fromEntries(
 );
 `;
 }
+
+/**
+ * Source text of the video's components, which the studio reads to tell video,
+ * image and sound clips apart.
+ */
+export function readComponentSources({
+  state,
+}: {
+  state: ProjectState;
+}): Record<string, string> {
+  const sources: Record<string, string> = {};
+  for (const { relative, absolute } of componentFiles({ state })) {
+    if (fs.existsSync(absolute)) {
+      sources[relative] = fs.readFileSync(absolute, "utf8");
+    }
+  }
+  return sources;
+}

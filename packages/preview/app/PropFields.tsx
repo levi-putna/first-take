@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
+import { propLabel } from "./propLabel";
 
 /**
  * Storybook-style controls inferred from a JSON-friendly props object.
@@ -48,7 +49,9 @@ function PropControl({
   if (typeof value === "boolean") {
     return (
       <div className="sb-field-row">
-        <label htmlFor={id}>{name}</label>
+        <label htmlFor={id} title={name}>
+          {propLabel({ name })}
+        </label>
         <button
           id={id}
           type="button"
@@ -66,7 +69,9 @@ function PropControl({
   if (typeof value === "number") {
     return (
       <div className="sb-field">
-        <label htmlFor={id}>{name}</label>
+        <label htmlFor={id} title={name}>
+          {propLabel({ name })}
+        </label>
         <input
           key={value}
           id={id}
@@ -91,7 +96,9 @@ function PropControl({
     );
     return (
       <div className="sb-field">
-        <label htmlFor={id}>{name}</label>
+        <label htmlFor={id} title={name}>
+          {propLabel({ name })}
+        </label>
         <div style={{ display: "flex", gap: 8 }}>
           {isColour ? (
             <input
@@ -102,19 +109,7 @@ function PropControl({
               style={{ width: 36, height: 32, padding: 0, border: 0, background: "transparent" }}
             />
           ) : null}
-          <input
-            key={value}
-            id={id}
-            className="sb-input"
-            type="text"
-            defaultValue={value}
-            onBlur={(event) => {
-              if (event.target.value !== value) onChange(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-            }}
-          />
+          <TextValue key={value} id={id} value={value} onChange={onChange} />
         </div>
       </div>
     );
@@ -122,7 +117,9 @@ function PropControl({
 
   return (
     <div className="sb-field">
-      <label htmlFor={id}>{name} (JSON)</label>
+      <label htmlFor={id} title={name}>
+        {propLabel({ name })} (JSON)
+      </label>
       <textarea
         key={JSON.stringify(value)}
         id={id}
@@ -138,6 +135,59 @@ function PropControl({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Text that wraps and grows to show all of itself. Enter commits;
+ * Shift+Enter adds a line.
+ */
+function TextValue({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  /** Match the height to the content. */
+  function fit() {
+    const node = ref.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight + 2}px`;
+  }
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    // Refit when the sidebar is resized and lines rewrap.
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    fit();
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <textarea
+      ref={ref}
+      id={id}
+      className="sb-input sb-text-value"
+      rows={1}
+      defaultValue={value}
+      onInput={fit}
+      onBlur={(event) => {
+        if (event.target.value !== value) onChange(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.shiftKey) return;
+        event.preventDefault();
+        (event.target as HTMLTextAreaElement).blur();
+      }}
+    />
   );
 }
 

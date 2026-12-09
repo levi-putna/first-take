@@ -19,19 +19,27 @@ import {
 } from "@levi-putna/storyboard-schema";
 import { CompositionFromManifest } from "@levi-putna/storyboard-transitions";
 import { ClipErrorBoundary, guardComponents } from "./ClipErrorBoundary";
+import { ClipHoverPreview } from "./ClipHoverPreview";
+import { fileOrder, screenOrder, soundTrackIds } from "./trackOrder";
 import { classifyExternalChange } from "./externalChange";
 import { useServerConnected, type Project } from "./projectStore";
 import { StudioNotices } from "./StudioNotices";
 import { DetailsSidebar } from "./DetailsSidebar";
+import {
+  PreviewToolbar,
+  SafeAreaGuides,
+  type PreviewZoom,
+} from "./PreviewToolbar";
 import { FormatSwitcher } from "./FormatSwitcher";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { Timeline } from "./Timeline";
 import { timelineZoomMemoryKey } from "./focusPath";
 import { useSceneAudio } from "./useSceneAudio";
+import { useComponentSources } from "./useComponentSources";
 import {
   clampDockHeight,
   clampSidebarWidth,
-  DOCK_DEFAULT_HEIGHT,
+  fitDockHeight,
   DOCK_HEIGHT_STORAGE_KEY,
   DOCK_MAX_HEIGHT,
   DOCK_MIN_HEIGHT,
@@ -144,9 +152,13 @@ export function App({ project }: { project: Project }) {
   const shellRef = useRef<HTMLDivElement>(null);
   const wellRef = useRef<HTMLDivElement>(null);
   const [well, setWell] = useState({ w: 900, h: 500 });
-  const [dockHeight, setDockHeight] = useState(DOCK_DEFAULT_HEIGHT);
+  /** Set once the user drags the timeline; otherwise it fits the tracks. */
+  const [userDockHeight, setUserDockHeight] = useState<number | null>(() =>
+    readStoredDockHeight({ shellHeight: window.innerHeight }),
+  );
+  const [shellHeight, setShellHeight] = useState(window.innerHeight);
   const [dockResizing, setDockResizing] = useState(false);
-  const dockResizeStart = useRef({ y: 0, height: DOCK_DEFAULT_HEIGHT });
+  const dockResizeStart = useRef({ y: 0, height: 0 });
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const sidebarResizeStart = useRef({ x: 0, width: SIDEBAR_DEFAULT_WIDTH });
@@ -203,6 +215,12 @@ export function App({ project }: { project: Project }) {
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [isolatedSceneId, setIsolatedSceneId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loop, setLoop] = useState(false);
+  const loopRef = useRef(loop);
+  loopRef.current = loop;
+  const [zoom, setZoom] = useState<PreviewZoom>("fit");
+  const [guides, setGuides] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
   const [flushSave, setFlushSave] = useState(false);
@@ -222,6 +240,9 @@ export function App({ project }: { project: Project }) {
     () => tracksAtFocus({ manifest: workingManifest, focusStack }),
     [workingManifest, focusStack],
   );
+  const componentSources = useComponentSources({
+    components: project.components,
+  });
   const focusedManifest = useMemo(
     (): VideoManifest => ({
       ...workingManifest,
@@ -259,6 +280,19 @@ export function App({ project }: { project: Project }) {
     () => timelineLanes({ manifest: focusedManifest }),
     [focusedManifest],
   );
+  const soundIds = useMemo(
+    () =>
+      soundTrackIds({
+        lanes: focusedLanes,
+        sources: componentSources,
+      }),
+    [focusedLanes, componentSources],
+  );
+  /** Visual layers as listed on the timeline, front first. */
+  const layerIds = screenOrder({
+    fileIds: focusedLanes.map((lane) => lane.trackId),
+    soundIds,
+  }).filter((id) => !soundIds.has(id));
   const studioDirty = useMemo(
     () => !studioManifestEqual({ left: savedBaseline, right: mergedWorking }),
     [savedBaseline, mergedWorking],
@@ -605,6 +639,25 @@ export function App({ project }: { project: Project }) {
   }
 
   /**
+   * Move a layer one row up (-1) or down (1) as shown on the timeline.
+   */
+  function shiftTrack({ trackId, by }: { trackId: string; by: 1 | -1 }) {
+    const screenIds = [...layerIds];
+    const from = screenIds.indexOf(trackId);
+    const to = from + by;
+    if (from < 0 || to < 0 || to >= screenIds.length) return;
+    [screenIds[from], screenIds[to]] = [screenIds[to], screenIds[from]];
+    const trackIds = fileOrder({
+      fileIds: focusedManifest.tracks.map((track) => track.id),
+      screenIds,
+      soundIds,
+    });
+    commitFocusedEdit({
+      edit: (focused) => reorderTracks({ manifest: focused, trackIds }),
+    });
+  }
+
+  /**
    * Toggle timeline snapping and remember the preference.
    */
   function handleSnapEnabledChange({ enabled }: { enabled: boolean }) {
@@ -873,6 +926,12 @@ export function App({ project }: { project: Project }) {
     };
   }, [duration]);
 
+  // Pressing play at the end starts again from the beginning.
+  useEffect(() => {
+    if (isEmbed || !playing) return;
+    setFrame((current) => (current >= duration - 1 ? 0 : current));
+  }, [playing]);
+
   // Play advances integer frames at fps.
   useEffect(() => {
     if (isEmbed) return;
@@ -892,6 +951,7 @@ export function App({ project }: { project: Project }) {
         setFrame((current) => {
           const next = current + steps;
           if (next >= duration) {
+            if (loopRef.current) return next % Math.max(1, duration);
             setPlaying(false);
             return Math.max(0, duration - 1);
           }
@@ -931,10 +991,26 @@ export function App({ project }: { project: Project }) {
     return () => observer.disconnect();
   }, [isEmbed]);
 
-  const pad = 48;
+  const pad = fullscreen ? 0 : 32;
+  const fitScale = Math.max(
+    0.01,
+    Math.min(
+      fullscreen ? Infinity : 1,
+      (well.w - pad) / format.width,
+      (well.h - pad) / format.height,
+    ),
+  );
   const scale = isEmbed
     ? Math.min(viewport.w / format.width, viewport.h / format.height)
-    : Math.min(1, (well.w - pad) / format.width, (well.h - pad) / format.height);
+    : fullscreen || zoom === "fit"
+      ? fitScale
+      : zoom / 100;
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement != null);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   // Space toggles playback unless a field is focused.
   useEffect(() => {
@@ -1007,7 +1083,7 @@ export function App({ project }: { project: Project }) {
   useEffect(() => {
     if (isEmbed) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || document.fullscreenElement) return;
       if (
         !isolatedSceneId &&
         focusStack.length === 0 &&
@@ -1100,16 +1176,8 @@ export function App({ project }: { project: Project }) {
     if (isEmbed) return;
 
     const syncLayoutSizes = () => {
-      const shellHeight = shellRef.current?.clientHeight ?? window.innerHeight;
       const shellWidth = shellRef.current?.clientWidth ?? window.innerWidth;
-
-      setDockHeight((current) => {
-        const stored = readStoredDockHeight({ shellHeight });
-        return clampDockHeight({
-          height: stored ?? current,
-          shellHeight,
-        });
-      });
+      setShellHeight(shellRef.current?.clientHeight ?? window.innerHeight);
 
       setSidebarWidth((current) => {
         const stored = readStoredSidebarWidth({ shellWidth });
@@ -1124,6 +1192,11 @@ export function App({ project }: { project: Project }) {
     window.addEventListener("resize", syncLayoutSizes);
     return () => window.removeEventListener("resize", syncLayoutSizes);
   }, []);
+
+  const dockHeight =
+    userDockHeight != null
+      ? clampDockHeight({ height: userDockHeight, shellHeight })
+      : fitDockHeight({ laneCount: lanes.length, shellHeight });
 
   /**
    * Drag the handle above the timeline to resize the dock.
@@ -1147,7 +1220,7 @@ export function App({ project }: { project: Project }) {
     const onMove = (event: MouseEvent) => {
       const shellHeight = shellRef.current?.clientHeight ?? window.innerHeight;
       const delta = dockResizeStart.current.y - event.clientY;
-      setDockHeight(
+      setUserDockHeight(
         clampDockHeight({
           height: dockResizeStart.current.height + delta,
           shellHeight,
@@ -1157,8 +1230,10 @@ export function App({ project }: { project: Project }) {
 
     const onUp = () => {
       setDockResizing(false);
-      setDockHeight((current) => {
-        window.localStorage.setItem(DOCK_HEIGHT_STORAGE_KEY, String(current));
+      setUserDockHeight((current) => {
+        if (current != null) {
+          window.localStorage.setItem(DOCK_HEIGHT_STORAGE_KEY, String(current));
+        }
         return current;
       });
     };
@@ -1208,10 +1283,33 @@ export function App({ project }: { project: Project }) {
           clipId: selectedSceneId,
         }) ?? undefined)
       : undefined;
-  const selectedProps =
-    selectedSceneId != null
-      ? propOverrides[selectedSceneId] ?? selectedClip?.props ?? {}
-      : {};
+  // Inside a scene with nothing selected, the inspector shows that scene.
+  const openScene =
+    !selectedClip && !selectedTrackId
+      ? focusAncestors[focusAncestors.length - 1]
+      : undefined;
+  const inspectedClip =
+    selectedClip ??
+    (openScene
+      ? findClipById({ manifest: workingManifest, clipId: openScene.id }) ??
+        undefined
+      : undefined);
+  const inspectedProps = inspectedClip
+    ? propOverrides[inspectedClip.id] ?? inspectedClip.props ?? {}
+    : {};
+  /** Nest that holds the inspected clip, for edits to its timing. */
+  const inspectedStack = openScene ? focusStack.slice(0, -1) : focusStack;
+  const inspectedLanes = openScene
+    ? timelineLanes({
+        manifest: {
+          ...workingManifest,
+          tracks: tracksAtFocus({
+            manifest: workingManifest,
+            focusStack: inspectedStack,
+          }),
+        },
+      })
+    : focusedLanes;
   const saveHint =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
       ? "⌘S"
@@ -1231,25 +1329,7 @@ export function App({ project }: { project: Project }) {
         | undefined)
     : undefined;
 
-  const stage = (
-    <main
-      ref={isEmbed ? undefined : wellRef}
-      className={isEmbed ? undefined : "sb-stage-well"}
-      style={
-        isEmbed
-          ? {
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "#000",
-              width: "100%",
-              height: "100%",
-              overflow: "hidden",
-            }
-          : undefined
-      }
-    >
+  const composition = (
       <CompositionFrame
         width={format.width}
         height={format.height}
@@ -1291,7 +1371,42 @@ export function App({ project }: { project: Project }) {
           )}
         </StoryboardProvider>
         </ClipErrorBoundary>
+        {guides && !isEmbed ? <SafeAreaGuides scale={scale} /> : null}
       </CompositionFrame>
+  );
+
+  const stage = isEmbed ? (
+    <main
+      style={{
+        flex: 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#000",
+        width: "100%",
+        height: "100%",
+        overflow: "hidden",
+      }}
+    >
+      {composition}
+    </main>
+  ) : (
+    <main className="sb-stage-well">
+      <div ref={wellRef} className="sb-stage-viewport">
+        {composition}
+      </div>
+      <PreviewToolbar
+        zoom={zoom}
+        scale={fitScale}
+        onZoomChange={setZoom}
+        guides={guides}
+        onGuidesChange={setGuides}
+        onFullscreen={() => {
+          void wellRef.current?.requestFullscreen().catch(() => {
+            // Some embedded browsers do not allow full screen.
+          });
+        }}
+      />
     </main>
   );
 
@@ -1386,10 +1501,11 @@ export function App({ project }: { project: Project }) {
           manifest={focusedManifest}
           compositionDuration={compositionDuration}
           fullLanes={focusedLanes}
+          clipLanes={inspectedLanes}
           selectedSceneId={selectedSceneId}
           selectedTrackId={selectedTrackId}
-          selectedClip={selectedClip}
-          selectedProps={selectedProps}
+          selectedClip={inspectedClip}
+          selectedProps={inspectedProps}
           isolated={Boolean(isolatedSceneId)}
           focused={focusStack.length > 0}
           trackDirty={selectedTrackDirty}
@@ -1403,11 +1519,11 @@ export function App({ project }: { project: Project }) {
           onBack={goBack}
           onRequestSave={requestSave}
           onPropChange={(next) => {
-            if (!selectedSceneId) return;
+            if (!inspectedClip) return;
             commitPropOverrides({
               nextOverrides: {
                 ...propOverrides,
-                [selectedSceneId]: next,
+                [inspectedClip.id]: next,
               },
               coalesce: true,
             });
@@ -1425,12 +1541,17 @@ export function App({ project }: { project: Project }) {
           }}
           onSceneDurationChange={({ sceneId, durationInFrames }) => {
             try {
-              commitFocusedEdit({
-                edit: (focused) =>
-                  trimSceneEnd({
-                    manifest: focused,
-                    sceneId,
-                    durationInFrames,
+              commitManifest({
+                updater: (current) =>
+                  withFocusedTracks({
+                    manifest: current,
+                    focusStack: inspectedStack,
+                    edit: (focused) =>
+                      trimSceneEnd({
+                        manifest: focused,
+                        sceneId,
+                        durationInFrames,
+                      }),
                   }),
               });
               setSaveError(null);
@@ -1454,28 +1575,9 @@ export function App({ project }: { project: Project }) {
                 }),
             });
           }}
-          onTrackMoveUp={(trackId) => {
-            const ids = focusedManifest.tracks.map((track) => track.id);
-            const index = ids.indexOf(trackId);
-            if (index <= 0) return;
-            const next = [...ids];
-            [next[index - 1], next[index]] = [next[index], next[index - 1]];
-            commitFocusedEdit({
-              edit: (focused) =>
-                reorderTracks({ manifest: focused, trackIds: next }),
-            });
-          }}
-          onTrackMoveDown={(trackId) => {
-            const ids = focusedManifest.tracks.map((track) => track.id);
-            const index = ids.indexOf(trackId);
-            if (index < 0 || index >= ids.length - 1) return;
-            const next = [...ids];
-            [next[index], next[index + 1]] = [next[index + 1], next[index]];
-            commitFocusedEdit({
-              edit: (focused) =>
-                reorderTracks({ manifest: focused, trackIds: next }),
-            });
-          }}
+          layerIds={layerIds}
+          onTrackMoveUp={(trackId) => shiftTrack({ trackId, by: -1 })}
+          onTrackMoveDown={(trackId) => shiftTrack({ trackId, by: 1 })}
         />
 
         {/* Sidebar resize handle */}
@@ -1518,13 +1620,8 @@ export function App({ project }: { project: Project }) {
           beginDockResize({ clientY: event.clientY });
         }}
         onDoubleClick={() => {
-          const shellHeight = shellRef.current?.clientHeight ?? window.innerHeight;
-          const next = clampDockHeight({
-            height: DOCK_DEFAULT_HEIGHT,
-            shellHeight,
-          });
-          setDockHeight(next);
-          window.localStorage.setItem(DOCK_HEIGHT_STORAGE_KEY, String(next));
+          setUserDockHeight(null);
+          window.localStorage.removeItem(DOCK_HEIGHT_STORAGE_KEY);
         }}
       />
 
@@ -1536,6 +1633,24 @@ export function App({ project }: { project: Project }) {
           fps={workingManifest.fps}
           playing={playing}
           muted={muted}
+          loop={loop}
+          onLoopChange={setLoop}
+          componentSources={componentSources}
+          renderHoverPreview={({ clipId, frame: clipFrame, x, y }) => {
+            const clip = findClipById({ manifest: mergedWorking, clipId });
+            return clip ? (
+              <ClipHoverPreview
+                clip={clip}
+                frame={clipFrame}
+                x={x}
+                y={y}
+                manifest={mergedWorking}
+                format={format}
+                components={components}
+                ancestors={focusAncestors}
+              />
+            ) : null;
+          }}
           onPlayingChange={setPlaying}
           onMutedChange={setMuted}
           snapEnabled={snapEnabled}

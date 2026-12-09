@@ -8,10 +8,20 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   ArrowLeft,
+  Box,
+  Film,
   GripVertical,
+  Image as ImageIcon,
+  Layers,
+  Maximize2,
+  Music,
+  Repeat,
+  ZoomIn,
+  ZoomOut,
   Magnet,
   Pause,
   Play,
@@ -35,6 +45,8 @@ import type { TimelineClip, TimelineLane } from "./timelineModel";
 import type { SceneAudioClip } from "./sceneAudioParse";
 import { ClipWaveform } from "./ClipWaveform";
 import { ClipContextMenu } from "./ClipContextMenu";
+import { CLIP_KIND_LABELS, clipKind, type ClipKind } from "./clipKind";
+import { fileOrder, screenOrder, soundTrackIds } from "./trackOrder";
 import {
   clampPixelsPerFrame,
   defaultPixelsPerFrame,
@@ -71,6 +83,17 @@ const DRAG_THRESHOLD_PX = 4;
 const TRIM_HANDLE_PX = 12;
 /** Clips narrower than this cannot be moved, trimmed, or selected. */
 const MIN_CLIP_INTERACT_PX = 12;
+/** Clips narrower than this have no room for an icon. */
+const MIN_CLIP_ICON_PX = 44;
+const HOVER_PREVIEW_DELAY_MS = 350;
+
+const CLIP_KIND_ICONS: Record<ClipKind, typeof Box> = {
+  scene: Layers,
+  video: Film,
+  audio: Music,
+  image: ImageIcon,
+  component: Box,
+};
 
 type ClipDragMode = "move" | "trim-end";
 
@@ -109,12 +132,16 @@ export function Timeline({
   fps,
   playing,
   muted,
+  loop = false,
+  onLoopChange,
+  componentSources = {},
+  renderHoverPreview,
   onPlayingChange,
   onMutedChange,
   snapEnabled = true,
   onSnapEnabledChange,
   onFrameChange,
-  lanes,
+  lanes: trackLanes,
   selectedSceneId,
   selectedTrackId,
   onSelectScene,
@@ -148,6 +175,17 @@ export function Timeline({
   fps: number;
   playing: boolean;
   muted: boolean;
+  loop?: boolean;
+  onLoopChange?: (next: boolean) => void;
+  /** Component source by path, used to tell clip kinds apart. */
+  componentSources?: Record<string, string>;
+  /** Picture of a clip at a frame, shown while hovering. */
+  renderHoverPreview?: (args: {
+    clipId: string;
+    frame: number;
+    x: number;
+    y: number;
+  }) => ReactNode;
   onPlayingChange: (next: boolean) => void;
   onMutedChange: (next: boolean) => void;
   snapEnabled?: boolean;
@@ -198,6 +236,38 @@ export function Timeline({
   sceneAudio?: Record<string, SceneAudioClip[]>;
 }) {
   const last = Math.max(0, durationInFrames - 1);
+  // Shown as video editors stack them. The file keeps its own order.
+  const soundIds = useMemo(
+    () => soundTrackIds({ lanes: trackLanes, sources: componentSources }),
+    [trackLanes, componentSources],
+  );
+  const lanes = useMemo(() => {
+    const byId = new Map(trackLanes.map((lane) => [lane.trackId, lane]));
+    const fileIds = trackLanes.map((lane) => lane.trackId);
+    return screenOrder({ fileIds, soundIds }).map((id) => byId.get(id)!);
+  }, [trackLanes, soundIds]);
+  const toFileOrderRef = useRef((screenIds: string[]) => screenIds);
+  toFileOrderRef.current = (screenIds) =>
+    fileOrder({
+      fileIds: trackLanes.map((lane) => lane.trackId),
+      screenIds,
+      soundIds,
+    });
+  const [hover, setHover] = useState<{
+    clipId: string;
+    frame: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const hoverTimerRef = useRef(0);
+
+  /** Hide the hover picture and forget any pending one. */
+  function clearHover() {
+    window.clearTimeout(hoverTimerRef.current);
+    setHover(null);
+  }
+
+  useEffect(() => () => window.clearTimeout(hoverTimerRef.current), []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
@@ -889,7 +959,9 @@ export function Timeline({
       }
 
       if (sameTrackOrder(drag.originOrder, drag.previewOrder)) return;
-      onReorderTracksRef.current?.({ trackIds: drag.previewOrder });
+      onReorderTracksRef.current?.({
+        trackIds: toFileOrderRef.current(drag.previewOrder),
+      });
     }
 
     window.addEventListener("pointermove", handlePointerMove);
@@ -1008,7 +1080,7 @@ export function Timeline({
     });
     if (sameTrackOrder(originOrder, nextOrder)) return;
     onSelectTrack(trackId);
-    onReorderTracks?.({ trackIds: nextOrder });
+    onReorderTracks?.({ trackIds: toFileOrderRef.current(nextOrder) });
   }
 
   /**
@@ -1201,6 +1273,45 @@ export function Timeline({
     });
   }
 
+  /**
+   * Zoom a step around the playhead (or the centre if it is off screen).
+   */
+  function zoomBy({ factor }: { factor: number }) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const playheadX = frame * pixelsPerFrame - el.scrollLeft;
+    const offset =
+      playheadX >= 0 && playheadX <= el.clientWidth
+        ? playheadX
+        : el.clientWidth / 2;
+    applyZoom({
+      nextPpf: scalePixelsPerFrame({
+        pixelsPerFrame,
+        factor,
+        trackWidth: el.clientWidth,
+        durationInFrames,
+        fps,
+      }),
+      anchorFrame: (el.scrollLeft + offset) / Math.max(0.0001, pixelsPerFrame),
+      anchorOffsetPx: offset,
+    });
+  }
+
+  /**
+   * Show the whole video.
+   */
+  function zoomToFit() {
+    const el = scrollRef.current;
+    if (!el) return;
+    applyZoom({
+      nextPpf: ppfFromVisibleFrames({
+        trackWidth: el.clientWidth,
+        visibleFrames: durationInFrames,
+      }),
+      startFrame: 0,
+    });
+  }
+
   const majorStep = majorRulerStepFrames({ pixelsPerFrame, fps });
   const ticks: number[] = [];
   for (let f = 0; f <= stackDurationInFrames; f += majorStep) {
@@ -1236,6 +1347,12 @@ export function Timeline({
     const audioClips = sceneAudio[clip.sceneId] ?? [];
     const hasAudio = audioClips.length > 0;
     const clipWidth = duration * pixelsPerFrame;
+    const kind = clipKind({
+      type: clip.type,
+      source: componentSources[clip.component ?? ""],
+      hasAudio,
+    });
+    const KindIcon = CLIP_KIND_ICONS[kind];
     const isTooSmall = isClipTooSmall({
       durationInFrames: duration,
       pixelsPerFrame,
@@ -1244,7 +1361,7 @@ export function Timeline({
     return (
       <div
         key={clip.key}
-        className={`sb-clip-wrap${selectedSceneId === clip.sceneId ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""}${clipKindClass({ type: clip.type, hasAudio })}`}
+        className={`sb-clip-wrap${selectedSceneId === clip.sceneId ? " is-current" : ""}${isDragging ? " is-dragging" : ""}${isTooSmall ? " is-too-small" : ""} is-${kind}`}
         style={{
           left: startFrame * pixelsPerFrame,
           width: clipWidth,
@@ -1264,21 +1381,38 @@ export function Timeline({
         <button
           type="button"
           className="sb-clip"
-          style={{
-            background: isTooSmall
-              ? "var(--scene-locked)"
-              : clipTone({ type: clip.type, hasAudio }),
+          title={isTooSmall ? `${clip.title} · zoom in to edit` : undefined}
+          aria-label={`${clip.title} · ${CLIP_KIND_LABELS[kind]} · ${duration}f${
+            clip.type === "scene" ? " · double-click to edit tracks" : ""
+          }`}
+          onPointerMove={(event) => {
+            if (!renderHoverPreview || playing || event.buttons !== 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const next = {
+              clipId: clip.sceneId,
+              frame: Math.max(
+                0,
+                Math.min(
+                  duration - 1,
+                  Math.floor((event.clientX - rect.left) / pixelsPerFrame),
+                ),
+              ),
+              x: event.clientX,
+              y: rect.top,
+            };
+            window.clearTimeout(hoverTimerRef.current);
+            if (hover?.clipId === next.clipId) {
+              setHover(next);
+              return;
+            }
+            hoverTimerRef.current = window.setTimeout(
+              () => setHover(next),
+              HOVER_PREVIEW_DELAY_MS,
+            );
           }}
-          title={
-            isTooSmall
-              ? `${clip.title} · zoom in to edit`
-              : clip.type === "scene"
-                ? `${clip.title} · Scene · double-click to edit tracks`
-                : audioClips.length > 0
-                  ? `${clip.title} · ${duration}f · audio`
-                  : `${clip.title} · ${duration}f`
-          }
+          onPointerLeave={clearHover}
           onPointerDown={(event) => {
+            clearHover();
             if (isTooSmall) return;
             if (!editable) {
               onSelectScene(clip.sceneId);
@@ -1312,6 +1446,9 @@ export function Timeline({
               />
             </span>
           ) : null}
+          {clipWidth >= MIN_CLIP_ICON_PX ? (
+            <KindIcon className="sb-clip-icon" size={12} aria-hidden />
+          ) : null}
           <span className="sb-clip-title">{clip.title}</span>
         </button>
         {editable && !isTooSmall ? (
@@ -1329,7 +1466,7 @@ export function Timeline({
 
   return (
     <div className={`sb-dock${labelResizing ? " is-resizing-labels" : ""}`}>
-      {/* Transport: play controls, centred snap toggle, undo */}
+      {/* Transport: history and snap, playback, timeline zoom */}
       <div className="sb-transport">
         <div className="sb-transport-start">
           {canGoBack ? (
@@ -1352,59 +1489,6 @@ export function Timeline({
               {breadcrumb}
             </span>
           ) : null}
-          <button
-            type="button"
-            className="sb-icon-btn"
-            aria-label="Go to start"
-            onClick={() => {
-              onPlayingChange(false);
-              onFrameChange(0);
-            }}
-          >
-            <SkipBack size={16} />
-          </button>
-          <button
-            type="button"
-            className="sb-icon-btn sb-play-btn"
-            aria-pressed={playing}
-            aria-label={playing ? "Pause" : "Play"}
-            onClick={() => onPlayingChange(!playing)}
-          >
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-          </button>
-          <button
-            type="button"
-            className="sb-icon-btn"
-            aria-pressed={muted}
-            aria-label={muted ? "Unmute" : "Mute"}
-            onClick={() => onMutedChange(!muted)}
-          >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          </button>
-          <span className="sb-mono">
-            {formatTimecode({ frame, fps })} / {formatTimecode({ frame: last, fps })}
-          </span>
-          <span className="sb-mono">f{frame}</span>
-        </div>
-
-        {/* Snap toggle sits in the true centre of the transport bar */}
-        <div className="sb-transport-center">
-          {editable ? (
-            <button
-              type="button"
-              className="sb-icon-btn"
-              aria-pressed={snapEnabled}
-              aria-label={snapEnabled ? "Disable snapping" : "Enable snapping"}
-              title={snapEnabled ? "Snapping on" : "Snapping off"}
-              onClick={() => onSnapEnabledChange?.({ enabled: !snapEnabled })}
-            >
-              <Magnet size={16} />
-            </button>
-          ) : null}
-        </div>
-
-        {/* Undo / redo on the right of the transport bar */}
-        <div className="sb-transport-end">
           {editable ? (
             <div className="sb-transport-actions">
               <button
@@ -1429,6 +1513,94 @@ export function Timeline({
               </button>
             </div>
           ) : null}
+          {editable ? (
+            <button
+              type="button"
+              className="sb-icon-btn"
+              aria-pressed={snapEnabled}
+              aria-label={snapEnabled ? "Disable snapping" : "Enable snapping"}
+              title={snapEnabled ? "Snapping on" : "Snapping off"}
+              onClick={() => onSnapEnabledChange?.({ enabled: !snapEnabled })}
+            >
+              <Magnet size={16} />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="sb-transport-center">
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-label="Go to start"
+            onClick={() => {
+              onPlayingChange(false);
+              onFrameChange(0);
+            }}
+          >
+            <SkipBack size={16} />
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn sb-play-btn"
+            aria-pressed={playing}
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => onPlayingChange(!playing)}
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-pressed={loop}
+            aria-label="Loop playback"
+            title={loop ? "Loop on" : "Loop off"}
+            onClick={() => onLoopChange?.(!loop)}
+          >
+            <Repeat size={16} />
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-pressed={muted}
+            aria-label={muted ? "Unmute" : "Mute"}
+            onClick={() => onMutedChange(!muted)}
+          >
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
+          <span className="sb-mono">
+            {formatTimecode({ frame, fps })} / {formatTimecode({ frame: last, fps })}
+          </span>
+          <span className="sb-mono">f{frame}</span>
+        </div>
+
+        <div className="sb-transport-end">
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-label="Zoom timeline out"
+            title="Zoom out"
+            onClick={() => zoomBy({ factor: 1 / 1.5 })}
+          >
+            <ZoomOut size={16} />
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-label="Zoom timeline in"
+            title="Zoom in (or pinch)"
+            onClick={() => zoomBy({ factor: 1.5 })}
+          >
+            <ZoomIn size={16} />
+          </button>
+          <button
+            type="button"
+            className="sb-icon-btn"
+            aria-label="Fit whole video"
+            title="Fit whole video"
+            onClick={zoomToFit}
+          >
+            <Maximize2 size={16} />
+          </button>
         </div>
       </div>
 
@@ -1440,7 +1612,20 @@ export function Timeline({
             <div
               className="sb-timeline-label-gutter"
               style={{ width: labelWidth, height: RULER_HEIGHT }}
-            />
+            >
+              {editable ? (
+                <button
+                  type="button"
+                  className="sb-add-track"
+                  aria-label="Add track"
+                  title="Add a track in front"
+                  onClick={() => onAddTrack?.()}
+                >
+                  <Plus size={12} aria-hidden />
+                  Track
+                </button>
+              ) : null}
+            </div>
             <div className="sb-ruler-viewport">
               <div
                 ref={rulerRef}
@@ -1505,11 +1690,11 @@ export function Timeline({
                 const isCurrent = selectedTrackId === lane.trackId;
                 const isDropTarget = dropTargetTrackId === lane.trackId;
                 const isReordering = reorderingTrackId === lane.trackId;
-                const rowClass = `sb-timeline-label-row${canReorderTracks ? " has-reorder" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}`;
+                const rowClass = `sb-timeline-label-row${canReorderTracks && !soundIds.has(lane.trackId) ? " has-reorder" : ""}${soundIds.has(lane.trackId) ? " is-sound" : ""}${isCurrent ? " is-current" : ""}${isDropTarget ? " is-drop-target" : ""}${isReordering ? " is-reordering" : ""}`;
 
                 return (
                   <div key={lane.trackId} className={rowClass}>
-                    {canReorderTracks ? (
+                    {canReorderTracks && !soundIds.has(lane.trackId) ? (
                       <button
                         type="button"
                         className="sb-timeline-reorder-handle"
@@ -1591,7 +1776,7 @@ export function Timeline({
                       if (node) laneRefs.current.set(lane.trackId, node);
                       else laneRefs.current.delete(lane.trackId);
                     }}
-                    className={`sb-lane${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}`}
+                    className={`sb-lane${soundIds.has(lane.trackId) ? " is-sound" : ""}${dropTargetTrackId === lane.trackId ? " is-drop-target" : ""}${reorderingTrackId === lane.trackId ? " is-reordering" : ""}`}
                     data-track-id={lane.trackId}
                   >
                     {lane.clips.map((clip) => renderClip({ clip, lane }))}
@@ -1606,29 +1791,6 @@ export function Timeline({
             </div>
           </div>
 
-          {/* Add-track row: full width below lanes, expands on hover */}
-          {editable ? (
-            <div className="sb-timeline-add-bar">
-              <button
-                type="button"
-                className="sb-timeline-add-label"
-                style={{ width: labelWidth }}
-                aria-label="Add track"
-                onClick={() => onAddTrack?.()}
-              >
-                <Plus size={14} aria-hidden />
-                Add
-              </button>
-              <button
-                type="button"
-                className="sb-timeline-add-lane"
-                aria-label="Add track"
-                onClick={() => onAddTrack?.()}
-              >
-                <Plus size={14} aria-hidden />
-              </button>
-            </div>
-          ) : null}
         </div>
 
         {/* Focus bar: full-width pan/zoom overview pinned to the dock bottom */}
@@ -1642,6 +1804,9 @@ export function Timeline({
           />
         </div>
       </div>
+      {hover && !playing && !clipPreview
+        ? renderHoverPreview?.(hover)
+        : null}
       {editable && clipMenu ? (
         <ClipContextMenu
           x={clipMenu.x}
@@ -1661,36 +1826,6 @@ export function Timeline({
       ) : null}
     </div>
   );
-}
-
-/**
- * Clip wrap modifier from kind: nest, audio, then default.
- */
-function clipKindClass({
-  type,
-  hasAudio,
-}: {
-  type: TimelineClip["type"];
-  hasAudio: boolean;
-}): string {
-  if (type === "scene") return " is-scene";
-  if (hasAudio) return " is-audio";
-  return "";
-}
-
-/**
- * Clip fill from kind: nest magenta, audio light, then default dark purple.
- */
-function clipTone({
-  type,
-  hasAudio,
-}: {
-  type: TimelineClip["type"];
-  hasAudio: boolean;
-}): string {
-  if (type === "scene") return "var(--clip-scene)";
-  if (hasAudio) return "var(--scene-b)";
-  return "var(--scene-a)";
 }
 
 /**

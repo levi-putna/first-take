@@ -9,6 +9,8 @@ export type TimelineClip = {
   sceneId: string;
   title: string;
   type: "component" | "scene";
+  /** Component path, for component clips. */
+  component?: string;
   startFrame: number;
   durationInFrames: number;
 };
@@ -40,6 +42,10 @@ export function timelineLanes({
         sceneId: placement.clip.id,
         title: placement.clip.title,
         type: placement.clip.type,
+        component:
+          placement.clip.type === "component"
+            ? placement.clip.component
+            : undefined,
         startFrame: placement.from,
         durationInFrames: placement.durationInFrames,
       })),

@@ -10,6 +10,12 @@ export const DOCK_LANE_HEIGHT = 32;
 /** Visual height of the dock resize separator (1px border). */
 export const DOCK_RESIZE_HANDLE_HEIGHT = 1;
 
+/** Focus (overview) bar under the lanes. */
+export const DOCK_FOCUS_BAR_HEIGHT = 41;
+
+/** Largest share of the window the timeline takes on its own. */
+const DOCK_AUTO_MAX_SHARE = 0.55;
+
 /** Default sidebar width in pixels. */
 export const SIDEBAR_DEFAULT_WIDTH = 280;
 
@@ -51,7 +57,7 @@ export const AUTO_SAVE_ENABLED_STORAGE_KEY =
   "storyboard-preview-auto-save";
 
 /** Top chrome height (header). */
-export const SHELL_HEADER_HEIGHT = 48;
+export const SHELL_HEADER_HEIGHT = 56;
 
 /** Minimum stage height so the preview never collapses. */
 export const MIN_STAGE_HEIGHT = 200;
@@ -59,13 +65,12 @@ export const MIN_STAGE_HEIGHT = 200;
 /** Absolute cap on dock height. */
 export const DOCK_MAX_HEIGHT = 520;
 
-/** Default dock height: transport + ruler + three lanes. */
-export const DOCK_DEFAULT_HEIGHT =
-  DOCK_TRANSPORT_HEIGHT + DOCK_RULER_HEIGHT + DOCK_LANE_HEIGHT * 3;
-
-/** Minimum dock height: transport + ruler + one lane. */
+/** Minimum dock height: transport + ruler + one lane + focus bar. */
 export const DOCK_MIN_HEIGHT =
-  DOCK_TRANSPORT_HEIGHT + DOCK_RULER_HEIGHT + DOCK_LANE_HEIGHT;
+  DOCK_TRANSPORT_HEIGHT +
+  DOCK_RULER_HEIGHT +
+  DOCK_LANE_HEIGHT +
+  DOCK_FOCUS_BAR_HEIGHT;
 
 export const DOCK_HEIGHT_STORAGE_KEY = "storyboard-preview-dock-height";
 
@@ -87,6 +92,24 @@ export function clampDockHeight({
   const max = Math.min(DOCK_MAX_HEIGHT, maxByViewport);
   const safeMax = Math.max(DOCK_MIN_HEIGHT, max);
   return Math.min(Math.max(height, DOCK_MIN_HEIGHT), safeMax);
+}
+
+/**
+ * Height that shows every track without the preview giving up too much room.
+ */
+export function fitDockHeight({
+  laneCount,
+  shellHeight,
+}: {
+  laneCount: number;
+  shellHeight: number;
+}): number {
+  const wanted =
+    DOCK_MIN_HEIGHT + DOCK_LANE_HEIGHT * Math.max(0, laneCount - 1);
+  return clampDockHeight({
+    height: Math.min(wanted, Math.round(shellHeight * DOCK_AUTO_MAX_SHARE)),
+    shellHeight,
+  });
 }
 
 /**

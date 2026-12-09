@@ -97,7 +97,7 @@ const readVideo = () => JSON.parse(fs.readFileSync(manifestFile, "utf8"));
 const stage = () => page.locator(".sb-frame");
 const clip = (title: string) =>
   page.locator(".sb-clip", { hasText: title }).first();
-const propField = () => page.locator(".sb-details-props input[type=text]").first();
+const propField = () => page.locator(".sb-details-props .sb-text-value").first();
 
 /** Wait until a check passes. */
 const until = (check: () => unknown) =>
@@ -304,6 +304,92 @@ describe("preview studio", () => {
     await until(() => readVideo().tracks[0].clips[1].props.text).toBe(
       "unsaved-scene",
     );
+  });
+
+  it("shows and edits the scene you have stepped into", async () => {
+    writeVideo(video({ slug: "first", title: "scene-inspector" }));
+    await until(() => page.title()).toBe("First Take — scene-inspector");
+    await page.keyboard.press("Escape");
+    await clip("Nest").dblclick();
+    await until(() => page.locator(".sb-details-kind").innerText()).toMatch(
+      /scene/i,
+    );
+    const duration = page.getByRole("textbox", { name: "Duration" });
+    // A scene cannot outlast its contents, so longer values are capped.
+    await duration.fill("3");
+    await duration.press("Enter");
+    await until(() => duration.inputValue()).toMatch(/^2/);
+    await duration.fill("1");
+    await duration.press("Enter");
+    await until(() => readVideo().tracks[0].clips[1].durationInFrames).toBe(30);
+    await page.keyboard.press("Escape");
+  });
+
+  it("stacks the front layer on top and sound at the bottom", async () => {
+    fs.writeFileSync(
+      path.join(root, "first/Sound.tsx"),
+      `import { Audio } from "first-take/media";
+export default function Sound() {
+  return <Audio src="none.mp3" />;
+}
+`,
+    );
+    const next = video({ slug: "first", title: "stack" });
+    const one = (id: string, component: string) => ({
+      id,
+      title: id,
+      clips: [
+        {
+          id: `${id}-clip`,
+          title: `${id} clip`,
+          type: "component",
+          component,
+          durationInFrames: 60,
+        },
+      ],
+    });
+    writeVideo({
+      ...next,
+      tracks: [
+        one("back", "Card.tsx"),
+        one("sound", "Sound.tsx"),
+        one("front", "Card.tsx"),
+      ],
+    });
+    const labels = () => page.locator(".sb-timeline-label").allInnerTexts();
+    await until(labels).toEqual(["front", "back", "sound"]);
+
+    await page.locator(".sb-timeline-label", { hasText: "front" }).click();
+    await page.getByRole("button", { name: /Move front down/ }).click();
+    await until(() =>
+      readVideo().tracks.map((track: { id: string }) => track.id),
+    ).toEqual(["front", "sound", "back"]);
+    await until(labels).toEqual(["back", "front", "sound"]);
+  });
+
+  it("previews a clip on hover, zooms and loops", async () => {
+    await page.keyboard.press("Escape");
+    await clip("back clip").hover({ position: { x: 20, y: 10 } });
+    await until(() => page.locator(".sb-hover-preview").innerText()).toContain(
+      "back clip",
+    );
+    await page.mouse.move(0, 0);
+    await until(() => page.locator(".sb-hover-preview").count()).toBe(0);
+
+    await page.getByRole("combobox", { name: "Preview zoom" }).selectOption("50");
+    await until(async () => (await stage().boundingBox())?.width).toBe(320);
+    await page.getByRole("combobox", { name: "Preview zoom" }).selectOption("fit");
+
+    const frame = async () =>
+      Number((await page.getByText(/^f\d+$/).innerText()).slice(1));
+    await page.getByRole("button", { name: "Loop playback" }).click();
+    await page.getByRole("button", { name: "Go to start" }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    // Longer than the two-second video: still playing, back near the start.
+    await page.waitForTimeout(2500);
+    expect(await frame()).toBeLessThan(45);
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "Loop playback" }).click();
   });
 
   it("refuses writes from other sites and unknown hosts", async () => {

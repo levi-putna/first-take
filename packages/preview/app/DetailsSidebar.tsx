@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Minus, Plus, Save } from "lucide-react";
 import {
   isComponentClip,
+  isSceneClip,
+  sceneIntrinsicDurationInFrames,
   type Clip,
   type VideoManifest,
 } from "@levi-putna/storyboard-schema";
@@ -21,6 +23,8 @@ export function DetailsSidebar({
   manifest,
   compositionDuration,
   fullLanes,
+  clipLanes,
+  layerIds,
   selectedSceneId,
   selectedTrackId,
   selectedClip,
@@ -49,6 +53,10 @@ export function DetailsSidebar({
   manifest: VideoManifest;
   compositionDuration: number;
   fullLanes: TimelineLane[];
+  /** Lanes that hold the shown clip (its parent's, for an open scene). */
+  clipLanes: TimelineLane[];
+  /** Visual tracks, front first. Sound-only tracks are not listed. */
+  layerIds: string[];
   selectedSceneId: string | null;
   selectedTrackId: string | null;
   selectedClip?: Clip;
@@ -89,15 +97,19 @@ export function DetailsSidebar({
   const selectedTrack = selectedTrackId
     ? manifest.tracks.find((track) => track.id === selectedTrackId)
     : undefined;
-  const trackIndex = selectedTrackId
-    ? manifest.tracks.findIndex((track) => track.id === selectedTrackId)
-    : -1;
 
   const headerTitle = selectedClip
     ? selectedClip.title
     : selectedLane
       ? selectedLane.title
       : manifest.title;
+  const headerKind = selectedClip
+    ? selectedClip.type === "scene"
+      ? "Scene"
+      : "Clip"
+    : selectedLane
+      ? "Track"
+      : "Video";
 
   const backLabel = isolated
     ? "Back to timeline"
@@ -120,7 +132,12 @@ export function DetailsSidebar({
               <ArrowLeft size={16} aria-hidden />
             </button>
           ) : null}
-          <strong className="sb-details-heading">{headerTitle}</strong>
+          <div className="sb-details-names">
+            <span className="sb-details-kind">{headerKind}</span>
+            <strong className="sb-details-heading" title={headerTitle}>
+              {headerTitle}
+            </strong>
+          </div>
         </div>
         <div className="sb-details-actions">
           <div className="sb-auto-save">
@@ -193,10 +210,7 @@ export function DetailsSidebar({
             key={selectedClip.id}
             clip={selectedClip}
             fps={manifest.fps}
-            maxDurationInFrames={maxClipDurationInFrames({
-              lanes: fullLanes,
-              sceneId: selectedClip.id,
-            })}
+            {...durationLimit({ lanes: clipLanes, clip: selectedClip })}
             props={selectedProps}
             onPropChange={onPropChange}
             onTitleChange={(title) =>
@@ -216,8 +230,8 @@ export function DetailsSidebar({
             title={selectedLane.title}
             description={selectedLane.description}
             sceneCount={selectedLane.clips.length}
-            trackIndex={trackIndex}
-            trackCount={manifest.tracks.length}
+            trackIndex={layerIds.indexOf(selectedTrack.id)}
+            trackCount={layerIds.length}
             dirty={trackDirty}
             onTitleChange={(title) =>
               onTrackTitleChange({ trackId: selectedTrack.id, title })
@@ -374,14 +388,21 @@ function TrackDetails({
         />
 
         {/* Timeline order: labelled stepper so drag is not the only way to rearrange */}
-        <TrackOrderField
-          trackId={trackId}
-          trackTitle={title}
-          trackIndex={trackIndex}
-          trackCount={trackCount}
-          onMoveUp={onMoveUp}
-          onMoveDown={onMoveDown}
-        />
+        {trackIndex >= 0 ? (
+          <TrackOrderField
+            trackId={trackId}
+            trackTitle={title}
+            trackIndex={trackIndex}
+            trackCount={trackCount}
+            onMoveUp={onMoveUp}
+            onMoveDown={onMoveDown}
+          />
+        ) : (
+          <p className="sb-field-hint">
+            Sound only, so it has no layer order. It sits below the picture
+            tracks.
+          </p>
+        )}
       </div>
 
       {/* Secondary: read-only metadata at the bottom (collapsed by default) */}
@@ -410,6 +431,7 @@ function ClipDetails({
   clip,
   fps,
   maxDurationInFrames,
+  limitReason,
   props,
   onPropChange,
   onTitleChange,
@@ -418,6 +440,7 @@ function ClipDetails({
   clip: Clip;
   fps: number;
   maxDurationInFrames: number | null;
+  limitReason: string;
   props: Record<string, unknown>;
   onPropChange: (next: Record<string, unknown>) => void;
   onTitleChange: (title: string) => void;
@@ -448,13 +471,14 @@ function ClipDetails({
           durationInFrames={clip.durationInFrames}
           fps={fps}
           maxDurationInFrames={maxDurationInFrames}
+          limitReason={limitReason}
           onCommit={onDurationChange}
         />
 
         {/* Props for this clip (cascades into leaves when this is a scene) */}
         <div className="sb-details-section sb-details-props">
           <div className="sb-details-section-head">
-            <h2 className="sb-details-label">Props</h2>
+            <h2 className="sb-details-label">Settings</h2>
           </div>
           <PropFields key={clip.id} values={props} onChange={onPropChange} />
         </div>
@@ -495,12 +519,14 @@ function DurationField({
   durationInFrames,
   fps,
   maxDurationInFrames,
+  limitReason,
   onCommit,
 }: {
   sceneId: string;
   durationInFrames: number;
   fps: number;
   maxDurationInFrames: number | null;
+  limitReason: string;
   onCommit: (args: { durationInFrames: number }) => void;
 }) {
   const formatted = formatDurationSeconds({ frames: durationInFrames, fps });
@@ -514,7 +540,7 @@ function DurationField({
   const limitHint = atMinimum
     ? "Duration is already one frame."
     : atMaximum
-      ? "The next clip starts here. Move it on the timeline to make room."
+      ? limitReason
       : null;
 
   useEffect(() => {
@@ -636,6 +662,34 @@ function DurationField({
       ) : null}
     </div>
   );
+}
+
+/**
+ * Longest this clip can be, and what stops it growing.
+ */
+function durationLimit({
+  lanes,
+  clip,
+}: {
+  lanes: TimelineLane[];
+  clip: Clip;
+}): { maxDurationInFrames: number | null; limitReason: string } {
+  const room = maxClipDurationInFrames({ lanes, sceneId: clip.id });
+  const contents = isSceneClip(clip)
+    ? sceneIntrinsicDurationInFrames({ scene: clip })
+    : null;
+  if (contents != null && (room == null || contents < room)) {
+    return {
+      maxDurationInFrames: contents,
+      limitReason:
+        "A scene ends with its last clip. Lengthen a clip inside it first.",
+    };
+  }
+  return {
+    maxDurationInFrames: room,
+    limitReason:
+      "The next clip starts here. Move it on the timeline to make room.",
+  };
 }
 
 /**
@@ -764,15 +818,15 @@ function trackOrderCopy({
 
   let place = `Lane ${position}`;
   let hint =
-    "Moves this lane on the timeline. Earlier tracks paint behind later ones.";
+    "Tracks higher up are drawn in front of the ones below.";
   if (isFirst) {
     place = "Top of the timeline";
     hint =
-      "At the top of the timeline. This track paints behind the lanes below.";
+      "The front layer: drawn over every track below.";
   } else if (isLast) {
     place = "Bottom of the timeline";
     hint =
-      "At the bottom of the timeline. This track paints in front of the lanes above.";
+      "The back layer: every track above is drawn over it.";
   }
 
   return {
