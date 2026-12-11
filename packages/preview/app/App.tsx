@@ -45,6 +45,7 @@ import {
   SafeAreaGuides,
   type PreviewZoom,
 } from "./PreviewToolbar";
+import { FpsReadout } from "./FpsReadout";
 import { FormatSwitcher } from "./FormatSwitcher";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import {
@@ -1867,7 +1868,14 @@ export function App({ project }: { project: Project }) {
             // Some embedded browsers do not allow full screen.
           });
         }}
-      />
+      >
+        <FpsReadout
+          frame={frame}
+          playing={playing}
+          fps={config.fps}
+          rate={rate}
+        />
+      </PreviewToolbar>
     </main>
   );
 

@@ -1991,6 +1991,23 @@ button.sb-timeline-label:focus-visible {
   padding: 0 8px;
 }
 .sb-preview-toolbar .sb-icon-btn { width: 28px; height: 28px; }
+.sb-fps {
+  margin-right: auto;
+  transform-origin: left center;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sb-fps[data-low] {
+  color: var(--danger);
+  animation: sb-fps-pulse 0.7s ease-in-out 3;
+}
+@keyframes sb-fps-pulse {
+  50% { opacity: 0.35; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-fps[data-low] { animation: none; }
+}
 .sb-preview-zoom {
   height: 28px;
   padding: 0 6px;

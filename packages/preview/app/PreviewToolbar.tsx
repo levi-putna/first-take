@@ -1,4 +1,5 @@
 import { Frame, Maximize } from "lucide-react";
+import type { ReactNode } from "react";
 
 /** "fit" scales to the space available; numbers are a fixed percentage. */
 export type PreviewZoom = "fit" | 25 | 50 | 100 | 200;
@@ -15,6 +16,7 @@ export function PreviewToolbar({
   guides,
   onGuidesChange,
   onFullscreen,
+  children,
 }: {
   zoom: PreviewZoom;
   /** Scale actually in use, shown while fitting. */
@@ -23,9 +25,12 @@ export function PreviewToolbar({
   guides: boolean;
   onGuidesChange: (next: boolean) => void;
   onFullscreen: () => void;
+  /** Status shown at the left of the bar. */
+  children?: ReactNode;
 }) {
   return (
     <div className="sb-preview-toolbar">
+      {children}
       <select
         className="sb-preview-zoom"
         aria-label="Preview zoom"
