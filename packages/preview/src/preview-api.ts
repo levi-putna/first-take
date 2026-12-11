@@ -38,6 +38,12 @@ export type PreviewSession = {
   openProject: (params: { manifestPath: string }) =>
     | { ok: true }
     | { ok: false; errors: string[] };
+  /** Where "New video" puts folders, relative to the context root. */
+  newVideoFolder: () => string;
+  /** Scaffold a starter video; it is not opened until `openProject`. */
+  createProject: (params: { title: string }) =>
+    | { ok: true; manifestPath: string }
+    | { ok: false; errors: string[] };
   /** Push the file to open studios straight after the API writes it. */
   refresh?: () => void;
 };
@@ -959,7 +965,11 @@ export function previewApiPlugin({
               right: current,
             }),
           }));
-          sendJson({ res, status: 200, body: { projects } });
+          sendJson({
+            res,
+            status: 200,
+            body: { projects, newVideoFolder: session.newVideoFolder() },
+          });
           return;
         }
 
@@ -985,6 +995,35 @@ export function previewApiPlugin({
                 status: result.ok ? 200 : 400,
                 body: result,
               });
+            } catch (err) {
+              sendJson({
+                res,
+                status: 400,
+                body: {
+                  ok: false,
+                  errors: [err instanceof Error ? err.message : String(err)],
+                },
+              });
+            }
+          })();
+          return;
+        }
+
+        if (method === "POST" && pathname === "/__storyboard/create-video") {
+          void (async () => {
+            try {
+              const body = (await readJsonBody({ req })) as { title?: unknown };
+              const created = session.createProject({
+                title: typeof body.title === "string" ? body.title : "",
+              });
+              if (!created.ok) {
+                sendJson({ res, status: 400, body: created });
+                return;
+              }
+              const opened = session.openProject({
+                manifestPath: created.manifestPath,
+              });
+              sendJson({ res, status: opened.ok ? 200 : 400, body: opened });
             } catch (err) {
               sendJson({
                 res,

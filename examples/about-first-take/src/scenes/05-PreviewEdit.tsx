@@ -42,6 +42,7 @@ export default function PreviewEdit({
       style={{
         opacity: enter,
         padding: inset,
+        boxSizing: "border-box",
       }}
     >
       {/* Editor canvas */}

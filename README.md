@@ -20,6 +20,21 @@ You give a brief. Your agent writes React scenes and a JSON timeline. You review
 npx first-take --help
 ```
 
+## Setting this up for someone
+
+For an AI assistant asked to install First Take. Follow these in order, and ask before installing anything.
+
+1. **Check what you can do.** First Take needs an assistant that can edit files and run commands on the person's computer. If you can only chat, say so, and suggest [Claude Code](https://claude.com/claude-code) or another coding agent or agent mode.
+2. **Check Node.js** with `node -v`. It must be version 22 or newer. If it is missing or older, say so and point them to [nodejs.org](https://nodejs.org/en/download), then run `node -v` again once they have installed it. First Take itself needs no install: `npx first-take --help` runs it.
+3. **Install the skill** from the folder they will make videos in:
+
+   ```bash
+   npx skills add levi-putna/first-take --skill first-take
+   ```
+
+   The command asks which agent to install for. If you cannot answer prompts, add `--agent <name> -y` (for example `--agent claude-code`). Tell them they may need to start a new session before the skill is picked up.
+4. **API keys are optional.** Mention them only if they want generated narration, music or images and your own tools cannot make them. The skill explains the choices. Never ask for a key in chat: have them add it to a git-ignored `.env`.
+
 ## Bring your own agents
 
 Generative video gives you a clip. First Take gives you a project: scene components, a declarative `video.json` timeline, and a closed CLI loop (`validate` → `still` → `preview` → `render`). Continuity comes from **shared components and props**, not from hoping a model keeps the same desk in every shot. Motion is a function of the current frame, so the same files always produce the same pixels.
@@ -58,6 +73,16 @@ npx first-take still video.json --frame=0 --out=out/still.png
 npx first-take preview video.json
 npx first-take render video.json --format=16x9
 ```
+
+## Agent skill
+
+[`skills/first-take`](./skills/first-take/SKILL.md) teaches an agent how to use the library: project layout, creating videos, running the preview, and adding narration, music and images (with the tools the agent already has, or ElevenLabs and OpenAI). To install it into your own project:
+
+```bash
+npx skills add levi-putna/first-take --skill first-take
+```
+
+Add `-g` to install it for every project. You can also copy the `skills/first-take` folder into your agent's skills folder, for example `.claude/skills/first-take`.
 
 ## Requirements
 
@@ -122,6 +147,7 @@ The screenshot is [`track-overlay`](https://github.com/levi-putna/first-take/tre
 
 The studio is split into three panes:
 
+- **Video menu** — switch between nearby videos, or start one with **New video…** (it asks for a title)
 - **Stage** — the composition at the current format (switch, add, or remove a format from the toolbar; at least one format must remain)
 - **Details** — the in-focus clip (title, duration, and props), or the video when nothing is in focus. A focused track shows that lane's title, description, and order.
 - **Timeline** — play / pause, mute, timecode, and one lane per track

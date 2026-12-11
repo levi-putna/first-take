@@ -767,6 +767,23 @@ export default function Sound() {
     await until(() => stage().innerText()).toContain("second:hello");
   });
 
+  it("creates a new video from its title and opens it", async () => {
+    await page.getByRole("button", { name: "Switch video" }).click();
+    await page.getByRole("button", { name: "New video…" }).click();
+    // Typing straight away must land in the title field.
+    await until(() => page.evaluate(() => document.activeElement?.id)).toBe("sb-new-video-name");
+    await page.keyboard.type("Third Take");
+    // The studio reloads onto the new video; wait so later tests get a settled page.
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "Create video" }).click(),
+    ]);
+    await until(() => page.getByRole("button", { name: "Switch video" }).innerText()).toContain(
+      "Third Take",
+    );
+    await until(() => stage().innerText()).toContain("Replace this headline.");
+  });
+
   it("says when the server has stopped", async () => {
     server.kill();
     await until(() => page.locator('.sb-notice[role="alert"]').innerText()).toContain(

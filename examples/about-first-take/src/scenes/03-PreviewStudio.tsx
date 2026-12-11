@@ -108,6 +108,7 @@ export default function PreviewStudio({
         justifyContent: "center",
         opacity: Math.min(1, enter) * leave,
         paddingBottom: height * 0.02,
+        boxSizing: "border-box",
       }}
     >
       {/* Smash smear on entry */}

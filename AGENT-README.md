@@ -180,6 +180,7 @@ export default function HookScene({
         alignItems: "center",
         justifyContent: "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
       }}
     >
       {/* Headline */}

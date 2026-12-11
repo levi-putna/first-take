@@ -100,6 +100,7 @@ export default function LandScene({
         backgroundColor: theme.plum,
         justifyContent: "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
       }}
     >
       {/* Quiet field, same family as the outro */}

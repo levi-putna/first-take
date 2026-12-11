@@ -34,6 +34,7 @@ export default function ConceptScene({
         backgroundColor: theme.plum,
         justifyContent: "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
       }}
     >
       {/* Headline */}

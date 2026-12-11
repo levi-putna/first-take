@@ -1,14 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { resolveStoryboardPackageRoot } from "@levi-putna/storyboard-schema";
 
 const require = createRequire(import.meta.url);
 
 /**
- * Read this CLI package's version (`first-take` on npm).
+ * Version new projects depend on: `first-take` once published, or this
+ * package inside the monorepo (all packages share one version).
  */
 export function cliPackageVersion(): string {
-  return (require("../package.json") as { version: string }).version;
+  const root = resolveStoryboardPackageRoot({
+    pkg: "preview",
+    from: import.meta.url,
+  });
+  return (require(path.join(root, "package.json")) as { version: string })
+    .version;
 }
 
 /**
@@ -331,6 +338,7 @@ export default function IntroScene({
         alignItems: "center",
         justifyContent: "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
       }}
     >
       {/* Headline */}
@@ -379,6 +387,7 @@ export default function PointScene({
         alignItems: "center",
         justifyContent: "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
         opacity,
       }}
     >

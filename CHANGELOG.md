@@ -6,6 +6,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **New video…** in the preview studio's video menu. Give it a title and the
+  studio creates the starter project that `first-take create` makes, in a new
+  folder next to the open video, then switches to it. It never writes into an
+  existing folder.
+- An installable agent skill in `skills/first-take/`: project layout, creating
+  videos, running the preview, and adding narration, music, sound effects and
+  images, with scripts for ElevenLabs and OpenAI images.
+- Setup steps for AI assistants in the README, and an `AGENTS.md` that points
+  to them.
+
+### Fixed
+
+- Text in new videos from `first-take create` is centred. The template padded a
+  full-frame `AbsoluteFill` without `boxSizing: "border-box"`, which pushed the
+  content down and to the right.
+
 ## [first-take 0.5.1] - 2026-12-11
 
 ### Added

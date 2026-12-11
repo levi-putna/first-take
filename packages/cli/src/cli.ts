@@ -7,14 +7,14 @@ import {
   totalDurationInFrames,
 } from "@levi-putna/storyboard-schema";
 import { renderMedia, renderStill } from "@levi-putna/storyboard-renderer";
-import { startPreview } from "@levi-putna/storyboard-preview";
 import {
+  startPreview,
   isStoryboardMonorepo,
   resolveDefaultOutDir,
   scaffoldVideoProject,
   storyboardCliCommand,
   titleFromSlug,
-} from "./create.js";
+} from "@levi-putna/storyboard-preview";
 import { createCliProgress } from "./progress.js";
 
 const require = createRequire(import.meta.url);

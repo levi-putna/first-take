@@ -29,6 +29,7 @@ export default function FixScene({
         justifyContent: "center",
         gap: 48,
         padding: width * 0.08,
+        boxSizing: "border-box",
         opacity: layerOpacity,
       }}
     >

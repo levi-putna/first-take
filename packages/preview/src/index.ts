@@ -14,6 +14,7 @@ import {
   isAllowedPreviewProject,
   sameManifestPath,
 } from "./discover-projects.js";
+import { createNeighbourVideo, newVideoParentDir } from "./new-video.js";
 import { previewApiPlugin } from "./preview-api.js";
 import {
   buildProjectModule,
@@ -23,6 +24,14 @@ import {
   projectSignature,
   type ProjectState,
 } from "./project-state.js";
+
+export {
+  isStoryboardMonorepo,
+  resolveDefaultOutDir,
+  scaffoldVideoProject,
+  storyboardCliCommand,
+  titleFromSlug,
+} from "./create.js";
 
 const POLL_INTERVAL_MS = 300;
 
@@ -159,6 +168,20 @@ export async function startPreview({
               cwd: resolvedCwd,
             }),
           refresh,
+          newVideoFolder: () =>
+            path.relative(
+              resolvedCwd,
+              newVideoParentDir({
+                manifestPath: resolvedManifestPath,
+                cwd: resolvedCwd,
+              }),
+            ),
+          createProject: ({ title }) =>
+            createNeighbourVideo({
+              title,
+              manifestPath: resolvedManifestPath,
+              cwd: resolvedCwd,
+            }),
           openProject: ({ manifestPath: nextPath }) => {
             const resolved = path.resolve(nextPath);
             if (

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { validateVideoFile } from "@levi-putna/storyboard-schema";
 
-const SKIP_DIR_NAMES = new Set([
+export const SKIP_DIR_NAMES = new Set([
   "node_modules",
   ".git",
   "dist",

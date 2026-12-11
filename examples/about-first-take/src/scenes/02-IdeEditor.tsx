@@ -250,6 +250,7 @@ export default function IdeEditor({
         alignItems: "center",
         justifyContent: "center",
         paddingBottom: height * 0.02,
+        boxSizing: "border-box",
         opacity,
         filter: blur > 0 ? `blur(${blur}px)` : undefined,
         transform: `translateY(${windowIn}px) scale(${scale})`,

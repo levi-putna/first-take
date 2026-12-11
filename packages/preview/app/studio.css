@@ -1829,6 +1829,12 @@ button.sb-timeline-label:focus-visible {
   font-size: 12px;
 }
 
+.sb-picker-footer {
+  flex-shrink: 0;
+  padding: 6px;
+  border-top: 1px solid var(--border);
+}
+
 .sb-picker .sb-error {
   margin: 0 14px 8px;
 }
@@ -2177,6 +2183,10 @@ button.sb-timeline-label:focus-visible {
   background: transparent;
   color: var(--muted);
 }
+/* New video dialog: one field, so it is only as tall as its content */
+.sb-dialog.is-compact { width: min(420px, calc(100vw - 32px)); height: fit-content; }
+.sb-new-video { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px; font-size: 12px; }
+.sb-new-video p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .sb-dialog-body { flex-direction: column; overflow: auto; }
   .sb-ratio-detail { width: auto; border-left: 0; border-top: 1px solid var(--border); }

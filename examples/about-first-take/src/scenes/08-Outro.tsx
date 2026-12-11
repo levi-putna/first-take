@@ -74,6 +74,7 @@ export default function OutroScene({
         alignItems: "center",
         justifyContent: "center",
         padding: width * 0.06,
+        boxSizing: "border-box",
       }}
     >
       {/* Soft field */}

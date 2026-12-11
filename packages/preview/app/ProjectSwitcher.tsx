@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Clapperboard, Search } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, Plus, Search } from "lucide-react";
+import { NewVideoDialog } from "./NewVideoDialog";
 import { filterProjects, stepIndex } from "./projectFilter";
 
 export type PreviewProjectItem = {
@@ -10,8 +11,8 @@ export type PreviewProjectItem = {
 };
 
 /**
- * Header control: muted title, or a filterable list to switch videos when more
- * than one video.json is nearby. Follows the WAI-ARIA combobox pattern: focus
+ * Header control: a filterable list to switch between nearby videos, with a
+ * way to start a new one. Shows the plain title until the list loads. Follows the WAI-ARIA combobox pattern: focus
  * stays in the filter field while the arrow keys move the highlighted row.
  */
 export function ProjectSwitcher({ title }: { title: string }) {
@@ -21,6 +22,8 @@ export function ProjectSwitcher({ title }: { title: string }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [newVideoFolder, setNewVideoFolder] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -33,9 +36,11 @@ export function ProjectSwitcher({ title }: { title: string }) {
         const response = await fetch("/__storyboard/projects");
         const payload = (await response.json()) as {
           projects?: PreviewProjectItem[];
+          newVideoFolder?: string;
         };
         if (cancelled) return;
         setProjects(payload.projects ?? []);
+        setNewVideoFolder(payload.newVideoFolder ?? "");
       } catch {
         if (!cancelled) setProjects([]);
       }
@@ -89,7 +94,7 @@ export function ProjectSwitcher({ title }: { title: string }) {
     }
   };
 
-  if (!projects || projects.length <= 1) {
+  if (!projects || projects.length === 0) {
     return <span>{title}</span>;
   }
 
@@ -149,9 +154,6 @@ export function ProjectSwitcher({ title }: { title: string }) {
         // Only close the list, not also step back in the timeline.
         event.preventDefault();
         event.stopPropagation();
-        closeList({ refocus: true });
-        return;
-      case "Tab":
         closeList({ refocus: true });
         return;
     }
@@ -249,7 +251,41 @@ export function ProjectSwitcher({ title }: { title: string }) {
             </p>
           ) : null}
           {error ? <p className="sb-error">{error}</p> : null}
+          <div className="sb-picker-footer">
+            <button
+              type="button"
+              className="sb-menu-item"
+              aria-haspopup="dialog"
+              onClick={() => {
+                closeList({ refocus: false });
+                setCreating(true);
+              }}
+              onKeyDown={(event) => {
+                // Tabbing past the last control leaves the menu.
+                if (event.key === "Tab" && !event.shiftKey) {
+                  closeList({ refocus: true });
+                  return;
+                }
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                closeList({ refocus: true });
+              }}
+            >
+              <Plus size={16} aria-hidden />
+              <span>New video…</span>
+            </button>
+          </div>
         </div>
+      ) : null}
+      {creating ? (
+        <NewVideoDialog
+          folder={newVideoFolder}
+          onClose={() => {
+            setCreating(false);
+            triggerRef.current?.focus();
+          }}
+        />
       ) : null}
     </div>
   );

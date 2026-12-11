@@ -63,6 +63,7 @@ export default function HookScene({
         backgroundColor: theme.plum,
         justifyContent: showPromptDemo ? "flex-start" : "center",
         padding: width * 0.08,
+        boxSizing: "border-box",
       }}
     >
       {/* Title lockup */}

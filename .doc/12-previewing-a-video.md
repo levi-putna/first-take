@@ -109,6 +109,8 @@ Switching changes what is on the person's screen. Say so in your message, and do
 
 The person can also switch themselves from the video menu at the top left of the studio.
 
+The same menu has **New video…**. It asks for a title, creates the starter project that `first-take create` makes (landscape and mobile, no audio) and switches to it. The folder is named from the title and goes next to the open video, or inside the workspace root if the open `video.json` sits there. An existing folder is never written into.
+
 ## Keep working while it is open
 
 You do not need to restart the preview to make a change visible. Edit the files and let it reload:
