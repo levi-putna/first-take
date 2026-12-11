@@ -16,6 +16,7 @@ import { sameManifestPath, type PreviewProject } from "./discover-projects.js";
 import { readNotes, writeAgentContext, writeNotes } from "./agent-files.js";
 import { listSceneAudioSources } from "./scene-audio.js";
 import { tryServeAsset } from "./serve-assets.js";
+import { importAsset, listAssets } from "./asset-library.js";
 import {
   loadProjectState,
   readComponentSources,
@@ -775,7 +776,14 @@ export function previewApiPlugin({
           return;
         }
         if (method !== "GET" && pathname.startsWith("/__storyboard/")) {
-          const refusal = writeRefusal({ headers: req.headers });
+          const refusal = writeRefusal({
+            headers: req.headers,
+            // The one route that takes a file rather than JSON.
+            contentType:
+              pathname === "/__storyboard/import-asset"
+                ? "application/octet-stream"
+                : "application/json",
+          });
           if (refusal) {
             sendJson({ res, status: 403, body: { ok: false, errors: [refusal] } });
             return;
@@ -904,6 +912,41 @@ export function previewApiPlugin({
               }),
             },
           });
+          return;
+        }
+
+        if (method === "GET" && pathname === "/__storyboard/assets") {
+          sendJson({
+            res,
+            status: 200,
+            body: {
+              assets: listAssets({ assetsRoot: session.getAssetsRoot() }),
+            },
+          });
+          return;
+        }
+
+        if (method === "POST" && pathname === "/__storyboard/import-asset") {
+          const query = new URL(req.url ?? "/", "http://localhost").searchParams;
+          void (async () => {
+            try {
+              const result = await importAsset({
+                assetsRoot: session.getAssetsRoot(),
+                fileName: query.get("name") ?? "",
+                source: req,
+              });
+              sendJson({ res, status: result.ok ? 200 : 400, body: result });
+            } catch (err) {
+              sendJson({
+                res,
+                status: 400,
+                body: {
+                  ok: false,
+                  errors: [err instanceof Error ? err.message : String(err)],
+                },
+              });
+            }
+          })();
           return;
         }
 

@@ -6,6 +6,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.5.1] - 2026-12-11
+
+### Added
+
+- A filter field in the preview studio's video switcher. It has focus when the
+  list opens, narrows the list as you type, and works with the arrow keys,
+  Enter and Escape.
+- A Browse button beside media path settings such as `src`. Pick a file already
+  in the video, or import one from your computer by choosing or dropping it. It
+  is copied into `assets/` without overwriting anything.
+
 ## [first-take 0.5.0] - 2026-12-09
 
 ### Added

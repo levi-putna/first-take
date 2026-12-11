@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Clapperboard } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Check, ChevronDown, Clapperboard, Search } from "lucide-react";
+import { filterProjects, stepIndex } from "./projectFilter";
 
 export type PreviewProjectItem = {
   manifestPath: string;
@@ -9,15 +10,21 @@ export type PreviewProjectItem = {
 };
 
 /**
- * Header control: muted title, or a menu to switch videos when more than one
- * video.json is nearby.
+ * Header control: muted title, or a filterable list to switch videos when more
+ * than one video.json is nearby. Follows the WAI-ARIA combobox pattern: focus
+ * stays in the filter field while the arrow keys move the highlighted row.
  */
 export function ProjectSwitcher({ title }: { title: string }) {
   const [projects, setProjects] = useState<PreviewProjectItem[] | null>(null);
   const [open, setOpen] = useState(false);
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -47,19 +54,17 @@ export function ProjectSwitcher({ title }: { title: string }) {
         setError(null);
       }
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        setError(null);
-      }
-    };
     window.addEventListener("mousedown", onPointer);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("mousedown", onPointer);
   }, [open]);
+
+  // Keep the highlighted row in view as the arrow keys move through the list.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current
+      ?.querySelector(".is-active")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex, query]);
 
   const openProject = async ({ manifestPath }: { manifestPath: string }) => {
     setError(null);
@@ -89,49 +94,160 @@ export function ProjectSwitcher({ title }: { title: string }) {
   }
 
   const current = projects.find((project) => project.current) ?? projects[0];
+  const matches = filterProjects({ projects, query });
+  const optionId = (index: number) => `${listId}-option-${index}`;
+
+  /** Show the full list, highlighting the video that is already open. */
+  const openList = () => {
+    setQuery("");
+    setActiveIndex(Math.max(projects.indexOf(current), 0));
+    setError(null);
+    setOpen(true);
+  };
+
+  /** Close the list; keyboard users get focus back on the trigger. */
+  const closeList = ({ refocus }: { refocus: boolean }) => {
+    setOpen(false);
+    setError(null);
+    if (refocus) triggerRef.current?.focus();
+  };
+
+  const choose = ({ project }: { project: PreviewProjectItem }) => {
+    if (pendingPath != null) return;
+    if (project.current) {
+      closeList({ refocus: true });
+      return;
+    }
+    void openProject({ manifestPath: project.manifestPath });
+  };
+
+  /**
+   * Keys for the open list. preventDefault also stops the editor's own
+   * shortcuts from acting on the same press.
+   */
+  const onFilterKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveIndex((index) =>
+          stepIndex({
+            index,
+            step: event.key === "ArrowDown" ? 1 : -1,
+            count: matches.length,
+          }),
+        );
+        return;
+      case "Enter": {
+        event.preventDefault();
+        const project = matches[activeIndex];
+        if (project) choose({ project });
+        return;
+      }
+      case "Escape":
+        // Only close the list, not also step back in the timeline.
+        event.preventDefault();
+        event.stopPropagation();
+        closeList({ refocus: true });
+        return;
+      case "Tab":
+        closeList({ refocus: true });
+        return;
+    }
+  };
 
   return (
     <div className="sb-format" ref={rootRef}>
       {/* Video switcher — same control language as the format menu */}
       <button
+        ref={triggerRef}
         type="button"
         className="sb-format-trigger"
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="listbox"
         aria-label="Switch video"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? closeList({ refocus: false }) : openList())}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          openList();
+        }}
       >
         <Clapperboard size={14} strokeWidth={2} aria-hidden />
         <span className="sb-format-trigger-label">{current.title}</span>
         <ChevronDown size={14} strokeWidth={2} aria-hidden />
       </button>
       {open ? (
-        <div className="sb-menu sb-menu-left" role="menu">
-          <h3>Videos</h3>
-          {projects.map((project) => (
-            <button
-              key={project.manifestPath}
-              type="button"
-              className="sb-menu-item"
-              role="menuitemradio"
-              aria-checked={project.current}
-              disabled={pendingPath != null}
-              onClick={() => {
-                if (project.current) {
-                  setOpen(false);
-                  return;
-                }
-                void openProject({ manifestPath: project.manifestPath });
+        <div className="sb-menu sb-menu-left sb-picker">
+          <div className="sb-picker-filter">
+            <Search size={14} strokeWidth={2} aria-hidden />
+            <input
+              autoFocus
+              type="text"
+              role="combobox"
+              aria-label="Filter videos"
+              aria-expanded
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={
+                matches[activeIndex] ? optionId(activeIndex) : undefined
+              }
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Find a video…"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActiveIndex(0);
               }}
-            >
-              <Clapperboard size={16} aria-hidden />
-              <span style={{ flex: 1 }}>
-                {project.title}
-                <small>{project.slug}</small>
-              </span>
-              {project.current ? <Check size={16} aria-hidden /> : null}
-            </button>
-          ))}
+              onKeyDown={onFilterKeyDown}
+            />
+          </div>
+          <div
+            ref={listRef}
+            id={listId}
+            className="sb-picker-list"
+            role="listbox"
+            aria-label="Videos"
+            // Clicking in the list must not take focus from the filter field.
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {matches.map((project, index) => (
+              <button
+                key={project.manifestPath}
+                id={optionId(index)}
+                type="button"
+                tabIndex={-1}
+                className={
+                  index === activeIndex
+                    ? "sb-menu-item is-active"
+                    : "sb-menu-item"
+                }
+                role="option"
+                aria-selected={index === activeIndex}
+                disabled={pendingPath != null}
+                // Mouse movement, not mouseenter: scrolling under a resting
+                // pointer must not steal the highlight from the keyboard.
+                onMouseMove={() => setActiveIndex(index)}
+                onClick={() => choose({ project })}
+              >
+                <Clapperboard size={16} aria-hidden />
+                <span style={{ flex: 1 }}>
+                  {project.title}
+                  <small>{project.slug}</small>
+                </span>
+                {project.current ? (
+                  <Check size={16} role="img" aria-label="Open now" />
+                ) : null}
+              </button>
+            ))}
+          </div>
+          {matches.length === 0 ? (
+            <p className="sb-picker-empty" role="status">
+              No matching videos
+            </p>
+          ) : null}
           {error ? <p className="sb-error">{error}</p> : null}
         </div>
       ) : null}

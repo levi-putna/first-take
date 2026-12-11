@@ -129,6 +129,21 @@ describe("request guard", () => {
     expect(
       writeRefusal({ headers: { host, "content-type": "text/plain" } }),
     ).not.toBeNull();
+    // The file import route takes bytes, still only from the studio itself.
+    const bytes = "application/octet-stream";
+    expect(
+      writeRefusal({
+        headers: { host, "content-type": bytes },
+        contentType: bytes,
+      }),
+    ).toBeNull();
+    expect(
+      writeRefusal({
+        headers: { host, origin: "https://evil.example", "content-type": bytes },
+        contentType: bytes,
+      }),
+    ).not.toBeNull();
+    expect(writeRefusal({ headers: { host, "content-type": bytes } })).not.toBeNull();
   });
 });
 
