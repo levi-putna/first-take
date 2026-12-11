@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.5.1] - 2026-12-11
+
 ### Added
 
 - A filter field in the preview studio's video switcher. It has focus when the

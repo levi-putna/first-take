@@ -1,6 +1,6 @@
 {
   "name": "first-take",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "bin": {
     "first-take": "./dist/cli.js"
@@ -38,9 +38,9 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@levi-putna/storyboard-preview": "0.5.0",
-    "@levi-putna/storyboard-renderer": "0.5.0",
-    "@levi-putna/storyboard-schema": "0.5.0",
+    "@levi-putna/storyboard-preview": "0.5.1",
+    "@levi-putna/storyboard-renderer": "0.5.1",
+    "@levi-putna/storyboard-schema": "0.5.1",
     "typescript": "^5.8.3",
     "tsup": "^8.4.0"
   },
