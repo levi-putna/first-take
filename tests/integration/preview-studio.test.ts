@@ -763,7 +763,7 @@ export default function Sound() {
 
   it("switches to another video", async () => {
     await page.getByRole("button", { name: "Switch video" }).click();
-    await page.getByRole("menuitemradio", { name: /second/ }).click();
+    await page.getByRole("option", { name: /second/ }).click();
     await until(() => stage().innerText()).toContain("second:hello");
   });
 
