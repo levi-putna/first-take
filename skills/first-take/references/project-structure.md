@@ -3,7 +3,8 @@
 ## Layout
 
 A workspace holds one folder per video. Start the preview from the workspace
-root so you can switch between them.
+root so you can switch between them. To file related videos under a heading in
+that list, set the same optional `"group"` string in each `video.json`.
 
 ```
 workspace/

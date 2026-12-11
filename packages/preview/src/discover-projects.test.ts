@@ -112,6 +112,40 @@ describe("discoverPreviewProjects", () => {
   });
 });
 
+describe("discoverPreviewProjects groups", () => {
+  it("lists ungrouped videos first, then each group, all A to Z", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sb-preview-group-"));
+    const videos = [
+      { slug: "zoom", title: "Zoom", group: "Clips" },
+      { slug: "fade", title: "Fade", group: " clips " },
+      { slug: "mix", title: "Mix", group: "Audio" },
+      { slug: "solid", title: "Solid", group: "  " },
+      { slug: "hello", title: "Hello" },
+    ];
+    for (const { slug, title, group } of videos) {
+      const manifestPath = writeManifest({
+        dir: path.join(root, slug),
+        slug,
+        title,
+      });
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, group }));
+    }
+    const projects = discoverPreviewProjects({
+      manifestPath: path.join(root, "zoom", "video.json"),
+      cwd: fs.mkdtempSync(path.join(os.tmpdir(), "sb-preview-cwd-")),
+    });
+    expect(projects.map(({ title, group }) => [group, title])).toEqual([
+      ["", "Hello"],
+      ["", "Solid"],
+      ["Audio", "Mix"],
+      // One group despite the different spelling, named after its first video.
+      ["clips", "Fade"],
+      ["clips", "Zoom"],
+    ]);
+  });
+});
+
 describe("isAllowedPreviewProject", () => {
   it("allows a discovered sibling and rejects an unrelated path", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "sb-preview-allow-"));

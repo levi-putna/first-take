@@ -69,6 +69,7 @@ validation to fail.
 | `schemaVersion` | `4` (literal) | yes | — | Breaking bump from v3 (`scenes` → `clips`, `visualType` → `type`) |
 | `slug` | non-empty string | yes | — | Output filename stem |
 | `title` | non-empty string | yes | — | Human-readable title |
+| `group` | string | no | — | Heading the video is listed under in the preview studio's video menu. Blank or absent lists it with no heading. Organisation only; it does not affect rendering |
 | `fps` | positive number | no | `30` | Frames per second for the whole composition |
 | `formats` | `Format[]` | yes (≥1) | — | One render pass per format unless the CLI selects one |
 | `assetsRoot` | string | no | `"."` | Base directory for audio paths found in resolved clip props |

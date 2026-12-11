@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown, Clapperboard, Plus, Search } from "lucide-react";
 import { NewVideoDialog } from "./NewVideoDialog";
-import { filterProjects, stepIndex } from "./projectFilter";
+import { filterProjects, groupRows, stepIndex } from "./projectFilter";
 
 export type PreviewProjectItem = {
   manifestPath: string;
   title: string;
   slug: string;
+  group: string;
   current: boolean;
 };
 
@@ -215,35 +216,48 @@ export function ProjectSwitcher({ title }: { title: string }) {
             // Clicking in the list must not take focus from the filter field.
             onMouseDown={(event) => event.preventDefault()}
           >
-            {matches.map((project, index) => (
-              <button
-                key={project.manifestPath}
-                id={optionId(index)}
-                type="button"
-                tabIndex={-1}
-                className={
-                  index === activeIndex
-                    ? "sb-menu-item is-active"
-                    : "sb-menu-item"
-                }
-                role="option"
-                aria-selected={index === activeIndex}
-                disabled={pendingPath != null}
-                // Mouse movement, not mouseenter: scrolling under a resting
-                // pointer must not steal the highlight from the keyboard.
-                onMouseMove={() => setActiveIndex(index)}
-                onClick={() => choose({ project })}
-              >
-                <Clapperboard size={16} aria-hidden />
-                <span style={{ flex: 1 }}>
-                  {project.title}
-                  <small>{project.slug}</small>
-                </span>
-                {project.current ? (
-                  <Check size={16} role="img" aria-label="Open now" />
-                ) : null}
-              </button>
-            ))}
+            {groupRows({ projects: matches }).map(({ group, rows }) => {
+              const options = rows.map(({ project, index }) => (
+                <button
+                  key={project.manifestPath}
+                  id={optionId(index)}
+                  type="button"
+                  tabIndex={-1}
+                  className={
+                    index === activeIndex
+                      ? "sb-menu-item is-active"
+                      : "sb-menu-item"
+                  }
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  disabled={pendingPath != null}
+                  // Mouse movement, not mouseenter: scrolling under a resting
+                  // pointer must not steal the highlight from the keyboard.
+                  onMouseMove={() => setActiveIndex(index)}
+                  onClick={() => choose({ project })}
+                >
+                  <Clapperboard size={16} aria-hidden />
+                  <span style={{ flex: 1 }}>
+                    {project.title}
+                    <small>{project.slug}</small>
+                  </span>
+                  {project.current ? (
+                    <Check size={16} role="img" aria-label="Open now" />
+                  ) : null}
+                </button>
+              ));
+              // Ungrouped videos are plain rows with no heading.
+              if (!group) return options;
+              const headingId = `${listId}-group-${rows[0].index}`;
+              return (
+                <div key={group} role="group" aria-labelledby={headingId}>
+                  <div id={headingId} role="presentation" className="sb-picker-group">
+                    {group}
+                  </div>
+                  {options}
+                </div>
+              );
+            })}
           </div>
           {matches.length === 0 ? (
             <p className="sb-picker-empty" role="status">

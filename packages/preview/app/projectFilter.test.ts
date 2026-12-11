@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterProjects, stepIndex } from "./projectFilter";
+import { filterProjects, groupRows, stepIndex } from "./projectFilter";
 
 const projects = [
   { title: "About First Take", slug: "about-first-take" },
@@ -23,6 +23,30 @@ describe("filterProjects", () => {
   it("needs every word, in any order", () => {
     expect(titles("take about")).toEqual(["About First Take"]);
     expect(titles("take nested")).toEqual([]);
+  });
+});
+
+describe("groups", () => {
+  const grouped = [
+    { title: "Hello", slug: "hello", group: "" },
+    { title: "Mix", slug: "mix", group: "Audio" },
+    { title: "Volume", slug: "volume", group: "Audio" },
+  ];
+
+  it("matches a group name", () => {
+    expect(filterProjects({ projects: grouped, query: "audio" })).toHaveLength(2);
+  });
+
+  it("splits rows by heading and keeps their place in the list", () => {
+    expect(
+      groupRows({ projects: grouped }).map(({ group, rows }) => ({
+        group,
+        indexes: rows.map((row) => row.index),
+      })),
+    ).toEqual([
+      { group: "", indexes: [0] },
+      { group: "Audio", indexes: [1, 2] },
+    ]);
   });
 });
 

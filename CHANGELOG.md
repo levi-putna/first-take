@@ -12,6 +12,8 @@ uses [Semantic Versioning](https://semver.org/).
   studio creates the starter project that `first-take create` makes, in a new
   folder next to the open video, then switches to it. It never writes into an
   existing folder.
+- An optional `group` in `video.json`. Videos that share one are listed under
+  that heading in the preview studio's video menu, after the ungrouped videos.
 - An installable agent skill in `skills/first-take/`: project layout, creating
   videos, running the preview, and adding narration, music, sound effects and
   images, with scripts for ElevenLabs and OpenAI images.

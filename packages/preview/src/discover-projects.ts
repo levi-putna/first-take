@@ -17,6 +17,8 @@ export type PreviewProject = {
   manifestPath: string;
   title: string;
   slug: string;
+  /** Heading in the video list; "" for a video that is not in a group. */
+  group: string;
 };
 
 /**
@@ -60,6 +62,7 @@ export function readPreviewProject({
       manifestPath: resolved,
       title: result.manifest.title,
       slug: result.manifest.slug,
+      group: result.manifest.group?.trim().replace(/\s+/g, " ") ?? "",
     };
   }
   if (!allowInvalid || !fs.existsSync(resolved)) return null;
@@ -67,6 +70,7 @@ export function readPreviewProject({
     manifestPath: resolved,
     title: path.basename(path.dirname(resolved)),
     slug: path.basename(path.dirname(resolved)),
+    group: "",
   };
 }
 
@@ -147,10 +151,34 @@ export function discoverPreviewProjects({
     addSiblingProjects({ parentDir: examplesDir, projects });
   }
 
-  return [...projects.values()].sort((left, right) => {
-    const byTitle = left.title.localeCompare(right.title, "en-AU");
-    if (byTitle !== 0) return byTitle;
-    return left.slug.localeCompare(right.slug, "en-AU");
+  return sortByGroup({ projects: [...projects.values()] });
+}
+
+/**
+ * Order the video list: ungrouped first, then groups by name, each A to Z by
+ * title. Group names that differ only in capitals are one group, shown with the
+ * spelling of its first video.
+ */
+function sortByGroup({
+  projects,
+}: {
+  projects: PreviewProject[];
+}): PreviewProject[] {
+  const compare = (left: string, right: string) =>
+    left.localeCompare(right, "en-AU");
+  const key = (project: PreviewProject) => project.group.toLowerCase();
+  // The empty key of an ungrouped video sorts before every name.
+  const sorted = [...projects].sort(
+    (left, right) =>
+      compare(key(left), key(right)) ||
+      compare(left.title, right.title) ||
+      compare(left.slug, right.slug),
+  );
+  const names = new Map<string, string>();
+  return sorted.map((project) => {
+    const name = names.get(key(project)) ?? project.group;
+    names.set(key(project), name);
+    return { ...project, group: name };
   });
 }
 

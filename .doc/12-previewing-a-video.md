@@ -109,6 +109,8 @@ Switching changes what is on the person's screen. Say so in your message, and do
 
 The person can also switch themselves from the video menu at the top left of the studio.
 
+To group related videos in that menu, give them the same `group` in `video.json`, for example `"group": "Tutorials"`. Videos without one are listed first, then each group under its name, all A to Z. Capitals and extra spaces do not make a separate group. The menu filter also matches group names. Reload the tab to see a change.
+
 The same menu has **New video…**. It asks for a title, creates the starter project that `first-take create` makes (landscape and mobile, no audio) and switches to it. The folder is named from the title and goes next to the open video, or inside the workspace root if the open `video.json` sits there. An existing folder is never written into.
 
 ## Keep working while it is open

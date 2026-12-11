@@ -92,6 +92,8 @@ export const videoManifestSchema = z.object({
   schemaVersion: z.literal(4),
   slug: z.string().min(1),
   title: z.string().min(1),
+  /** Heading the video is listed under in the studio. Blank or absent: no heading. */
+  group: z.string().optional(),
   fps: z.number().positive().default(30),
   formats: z.array(formatSchema).min(1),
   assetsRoot: z.string().default("."),
