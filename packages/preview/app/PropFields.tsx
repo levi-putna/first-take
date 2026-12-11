@@ -1,4 +1,7 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { AssetPickerDialog } from "./AssetPickerDialog";
+import { fieldKind, type FieldKind } from "./mediaKind";
 import { propLabel } from "./propLabel";
 
 /**
@@ -91,6 +94,18 @@ function PropControl({
   }
 
   if (typeof value === "string") {
+    const media = fieldKind({ name, value });
+    if (media) {
+      return (
+        <AssetField
+          id={id}
+          name={name}
+          kind={media}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    }
     const isColour = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(
       value,
     );
@@ -135,6 +150,58 @@ function PropControl({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * A media path: type it, or browse for a file.
+ */
+function AssetField({
+  id,
+  name,
+  kind,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  kind: FieldKind;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [browsing, setBrowsing] = useState(false);
+  const label = propLabel({ name });
+
+  return (
+    <>
+      <div className="sb-field">
+        <label htmlFor={id} title={name}>
+          {label}
+        </label>
+        <div className="sb-asset-field">
+          <TextValue key={value} id={id} value={value} onChange={onChange} />
+          <button
+            type="button"
+            className="sb-asset-browse"
+            aria-label={`Browse files for ${label}`}
+            title="Browse files"
+            aria-haspopup="dialog"
+            onClick={() => setBrowsing(true)}
+          >
+            <FolderOpen size={14} aria-hidden />
+          </button>
+        </div>
+      </div>
+      {browsing ? (
+        <AssetPickerDialog
+          label={label}
+          kind={kind}
+          value={value}
+          onPick={onChange}
+          onClose={() => setBrowsing(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

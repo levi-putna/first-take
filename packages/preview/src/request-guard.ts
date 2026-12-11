@@ -17,15 +17,20 @@ export function isLocalHost({ host }: { host: string | undefined }): boolean {
 
 /**
  * Why a request that changes files must be refused, or null when it is allowed.
- * Only the studio itself (same origin, JSON body) may write.
+ * Only the studio itself (same origin, expected body type) may write.
  */
 export function writeRefusal({
   headers,
+  contentType = "application/json",
 }: {
   headers: IncomingHttpHeaders;
+  /** A type a plain cross-site form cannot send. */
+  contentType?: "application/json" | "application/octet-stream";
 }): string | null {
-  if (!headers["content-type"]?.toLowerCase().startsWith("application/json")) {
-    return "Requests must be JSON";
+  if (!headers["content-type"]?.toLowerCase().startsWith(contentType)) {
+    return contentType === "application/json"
+      ? "Requests must be JSON"
+      : "Requests must send the file's bytes";
   }
   const origin = headers.origin;
   if (origin) {

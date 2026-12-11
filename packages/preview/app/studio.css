@@ -1675,6 +1675,7 @@ button.sb-timeline-label:focus-visible {
   opacity: 0.5;
 }
 
+.sb-asset-dialog button.sb-menu-item,
 .sb-menu button.sb-menu-item {
   display: flex;
   align-items: center;
@@ -1694,6 +1695,7 @@ button.sb-timeline-label:focus-visible {
   background: var(--accent-soft);
 }
 
+.sb-asset-dialog button.sb-menu-item:disabled,
 .sb-menu button.sb-menu-item:disabled {
   opacity: 0.65;
   cursor: wait;
@@ -1761,6 +1763,74 @@ button.sb-timeline-label:focus-visible {
 .sb-format-option:focus-within .sb-format-delete:disabled {
   opacity: 0.45;
   cursor: wait;
+}
+
+/* Filterable list: a fixed filter row over a scrolling list */
+.sb-picker {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.sb-picker-filter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--faint);
+}
+
+.sb-picker-filter:focus-within {
+  border-bottom-color: var(--accent);
+}
+
+.sb-picker-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.sb-picker-filter input::placeholder {
+  color: var(--faint);
+}
+
+.sb-picker-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+}
+
+.sb-picker-list:empty {
+  display: none;
+}
+
+/* One highlight only, shared by the mouse and the arrow keys */
+.sb-picker-list button.sb-menu-item:hover:not(.is-active) {
+  background: transparent;
+}
+
+.sb-picker-list button.sb-menu-item.is-active {
+  background: var(--accent-soft);
+}
+
+.sb-picker-empty {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sb-picker .sb-error {
+  margin: 0 14px 8px;
 }
 
 .sb-menu-sep {
@@ -2334,3 +2404,84 @@ button.sb-timeline-label:focus-visible {
 
 .sb-icon-trigger { position: relative; width: 32px; padding: 0; justify-content: center; }
 .sb-icon-trigger .sb-count { position: absolute; top: -6px; right: -6px; }
+
+/* Media path props: the field and its browse button */
+.sb-asset-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.sb-asset-field .sb-text-value {
+  flex: 1;
+  min-width: 0;
+}
+.sb-asset-browse {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+}
+.sb-asset-browse:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.sb-asset-browse:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* File picker: filter row, list, then import */
+.sb-asset-dialog {
+  width: min(480px, calc(100vw - 32px));
+  height: min(440px, calc(100vh - 32px));
+}
+.sb-asset-dialog .sb-dialog-header {
+  align-items: center;
+  padding: 10px 14px;
+}
+.sb-asset-dialog .sb-dialog-header h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.sb-asset-dialog .sb-picker-list {
+  flex: 1;
+}
+.sb-asset-dialog .sb-picker-list button.sb-menu-item {
+  overflow-wrap: anywhere;
+}
+.sb-asset-dialog .sb-dialog-footer {
+  justify-content: space-between;
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.sb-asset-dialog.is-dropping {
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+.sb-asset-import {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+.sb-asset-import:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.sb-asset-import:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
