@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.5.3] - 2026-12-11
+
+### Added
+
+- A frame rate readout under the preview. While playing it shows the frames
+  drawn per second against the rate the video needs. It turns red, with a short
+  pulse, when the preview is dropping frames.
+
 ## [first-take 0.5.2] - 2026-12-11
 
 ### Added

@@ -4,6 +4,6 @@
   "version": "0.1.0",
   "type": "module",
   "dependencies": {
-    "first-take": "0.5.2"
+    "first-take": "0.5.3"
   }
 }
