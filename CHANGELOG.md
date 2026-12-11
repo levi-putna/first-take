@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [first-take 0.5.2] - 2026-12-11
+
 ### Added
 
 - **New video…** in the preview studio's video menu. Give it a title and the

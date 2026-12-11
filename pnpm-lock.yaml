@@ -9,10 +9,10 @@ importers:
   .:
     devDependencies:
       '@levi-putna/storyboard-renderer':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:packages/renderer
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:packages/schema
       '@testing-library/dom':
         specifier: ^10.4.1
@@ -78,7 +78,7 @@ importers:
   examples/about-first-take:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
       lucide-react:
         specifier: ^0.511.0
@@ -94,7 +94,7 @@ importers:
   examples/audio-mix:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -107,7 +107,7 @@ importers:
   examples/audio-volume-fade:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -120,7 +120,7 @@ importers:
   examples/circle-wipe:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -133,7 +133,7 @@ importers:
   examples/clip-hard-cut:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -146,7 +146,7 @@ importers:
   examples/clip-overlay-shapes:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -159,7 +159,7 @@ importers:
   examples/clip-pip-presenter:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -172,7 +172,7 @@ importers:
   examples/clip-sound-move:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -185,7 +185,7 @@ importers:
   examples/clip-trim-fullscreen:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -198,7 +198,7 @@ importers:
   examples/clip-zoom-presenter:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -211,7 +211,7 @@ importers:
   examples/fade-overlap:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -224,13 +224,13 @@ importers:
   examples/first-take-kit:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
 
   examples/hello-explainer:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -243,7 +243,7 @@ importers:
   examples/many-tracks:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -256,7 +256,7 @@ importers:
   examples/motion-basics:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -269,7 +269,7 @@ importers:
   examples/motion-lab:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -282,7 +282,7 @@ importers:
   examples/multi-format:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -295,7 +295,7 @@ importers:
   examples/nested-scene:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -308,7 +308,7 @@ importers:
   examples/solid-frames:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -321,7 +321,7 @@ importers:
   examples/three-robot:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
       three:
         specifier: ^0.170.0
@@ -340,7 +340,7 @@ importers:
   examples/timeline-alignment:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -353,7 +353,7 @@ importers:
   examples/track-overlay:
     dependencies:
       first-take:
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../../packages/cli
     devDependencies:
       react:
@@ -403,13 +403,13 @@ importers:
         version: 3.25.76
     devDependencies:
       '@levi-putna/storyboard-preview':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../preview
       '@levi-putna/storyboard-renderer':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../renderer
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../schema
       tsup:
         specifier: ^8.4.0
@@ -421,7 +421,7 @@ importers:
   packages/core:
     dependencies:
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../schema
     devDependencies:
       react:
@@ -440,7 +440,7 @@ importers:
   packages/media:
     dependencies:
       '@levi-putna/storyboard-core':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../core
     devDependencies:
       react:
@@ -456,16 +456,16 @@ importers:
   packages/preview:
     dependencies:
       '@levi-putna/storyboard-core':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../core
       '@levi-putna/storyboard-media':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../media
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../schema
       '@levi-putna/storyboard-transitions':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../transitions
       lucide-react:
         specifier: ^0.511.0
@@ -490,16 +490,16 @@ importers:
   packages/renderer:
     dependencies:
       '@levi-putna/storyboard-core':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../core
       '@levi-putna/storyboard-media':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../media
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../schema
       '@levi-putna/storyboard-transitions':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../transitions
       execa:
         specifier: ^9.5.2
@@ -549,13 +549,13 @@ importers:
   packages/transitions:
     dependencies:
       '@levi-putna/storyboard-core':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../core
       '@levi-putna/storyboard-media':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../media
       '@levi-putna/storyboard-schema':
-        specifier: 0.5.1
+        specifier: 0.5.2
         version: link:../schema
     devDependencies:
       react:
